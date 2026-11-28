@@ -1,0 +1,19 @@
+{
+  "apps": [
+    {
+      "path": "ios",
+      "settings": {
+        "displayName": "PPSR VINCheck v2",
+        "iosBundleId": "app.rork.dpo0lua2a89t29e11i0c8.ppsrvincheck"
+      },
+      "name": "PPSR VINCheck v2",
+      "framework": "swift",
+      "target": {
+        "platform": "ios",
+        "declaredMinimumVersion": "26.0",
+        "buildsAgainst": "26.0",
+        "note": "IPHONEOS_DEPLOYMENT_TARGET is 26.0 on all eight build configurations (app, widget extension, share extension, unit tests, UI tests). It was briefly set to 27.0, which builds locally but is rejected at upload because the build machine has no iOS 27 SDK and a deployment target above the SDK cannot be signed. Because 26.0 is the floor, no availability guard is needed for iOS 26 APIs; FoundationModels and RecognizeDocumentsRequest are used unconditionally. Anything newer than 26.0 does need an @available guard."
+      }
+    }
+  ]
+}
