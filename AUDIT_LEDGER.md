@@ -604,6 +604,9 @@ Scoring rule: start 100; apply mechanical deductions; loop until 100/100 on touc
 | `ios/PPSRImportShare/SharedImportReceiver.swift` | 100 | — |
 | `ios/PPSRVINCheckV2/ViewModels/SpreadsheetImportViewModel.swift` | 100 | — |
 | `ios/PPSRVINCheckV2/Views/CardBillingSection.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Views/SettingsAboutSection.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/AppLockService.swift` | 100 | clears App Group card lines |
+| `ios/PPSRVINCheckV2Tests/Core/CardDigitsMaskingTests.swift` | 100 | — |
 | `ios/PPSRVINCheckV2/Views/SettingsView.swift` | 100 | version from bundle |
 | `ios/PPSRVINCheckV2/ContentView.swift` | 100 | DI via AppContainer |
 | `ios/PPSRVINCheckV2Tests/ScreenReaderTests.swift` | 100 | — |

@@ -38,6 +38,9 @@ enum AppLockService {
         // cover screen. Both halves are needed: this one for what is already there,
         // that one for what would otherwise arrive next.
         NotchCardBook.clear()
+        // Card lines in App Group are as sensitive as the book — wipe them with
+        // the cover so Control Centre / widgets cannot paste CHD while locked.
+        NotchQuickStore.clearCardLines()
 
         // The controls read this to decide whether to offer anything, and the
         // toggle would otherwise stay switched on with no pill behind it.
