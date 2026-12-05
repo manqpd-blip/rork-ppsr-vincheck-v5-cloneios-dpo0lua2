@@ -11,8 +11,8 @@ nonisolated enum SpreadsheetImportPipeline {
     /// Cells sampled per column when sniffing its contents.
     private static let sampleSize = 60
     /// Shortest run of digits that could be a card number.
-    private static let minimumCardDigits = 12
-    private static let maximumCardDigits = 19
+    private static let minimumCardDigits = CardNumberRules.minimumDigits
+    private static let maximumCardDigits = CardNumberRules.maximumDigits
 
     // MARK: - Entry point
 

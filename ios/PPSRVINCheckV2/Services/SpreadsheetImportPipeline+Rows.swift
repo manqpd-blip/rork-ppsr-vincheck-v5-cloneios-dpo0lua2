@@ -186,7 +186,7 @@ nonisolated extension SpreadsheetImportPipeline {
         // instead of throwing the row away.
         var salvaged: ParsedCardLine?
         let line = rowText(row)
-        if number.count < 12 || number.count > maximumCardDigitsAllowed {
+        if number.count < CardNumberRules.minimumDigits || number.count > maximumCardDigitsAllowed {
             salvaged = CardLineParser.card(in: line)
             if let salvaged {
                 number = salvaged.number
@@ -197,7 +197,7 @@ nonisolated extension SpreadsheetImportPipeline {
             }
         }
 
-        guard number.count >= 12, number.count <= maximumCardDigitsAllowed else {
+        guard number.count >= CardNumberRules.minimumDigits, number.count <= maximumCardDigitsAllowed else {
             let longest = CardLineParser.longestDigitRun(in: line)
             return .unreadable(longest == 0 ? .noCardNumber : .numberWrongLength(longest))
         }
@@ -206,15 +206,17 @@ nonisolated extension SpreadsheetImportPipeline {
 
         var originalNumber = ""
         var didRepair = false
-        let failsChecksum = false
+        var failsChecksum = false
 
         switch Luhn.repairExcelTruncation(number) {
         case .notNeeded:
+            failsChecksum = !Luhn.isValid(number)
             break
         case let .repaired(repaired, from):
             originalNumber = from
             number = repaired
             didRepair = true
+            failsChecksum = !Luhn.isValid(repaired)
             flags.append(ImportFlag(
                 severity: .repaired,
                 message: "Excel had zeroed the last digit. Recalculated to \u{2026}\(repaired.suffix(4))."
@@ -226,6 +228,7 @@ nonisolated extension SpreadsheetImportPipeline {
             if salvaged == nil, let recovered = CardLineParser.card(in: line) {
                 salvaged = recovered
                 number = recovered.number
+                failsChecksum = !Luhn.isValid(number)
                 flags.append(ImportFlag(
                     severity: .info,
                     message: "Read from the whole row, since the number column failed the card checksum."
@@ -289,15 +292,8 @@ nonisolated extension SpreadsheetImportPipeline {
             return .unreadable(.noCardNumber)
         }
 
-        let expectedCVVLength = brand == .amex ? 4 : 3
-        if cvv.isEmpty {
-            flags.append(ImportFlag(severity: .warning, message: "No security code in this row."))
-        } else if cvv.count != expectedCVVLength {
-            flags.append(ImportFlag(
-                severity: .warning,
-                message: "\(brand.rawValue) expects a \(expectedCVVLength)-digit security code "
-                    + "but this row has \(cvv.count)."
-            ))
+        if let complaint = CardCVVRules.complaint(for: cvv, brand: brand) {
+            flags.append(ImportFlag(severity: .warning, message: complaint))
         }
 
         // MARK: Billing details, all sanitised
@@ -418,7 +414,7 @@ nonisolated extension SpreadsheetImportPipeline {
 
         var values = CombinedCardValues()
         values.number = NumericText.digitsPreservingLength(from: parts[0])
-        guard values.number.count >= 12 else { return nil }
+        guard values.number.count >= CardNumberRules.minimumDigits else { return nil }
 
         let rest = parts.dropFirst().map { $0.filter(\.isNumber) }.filter { !$0.isEmpty }
         if rest.count >= 3 {

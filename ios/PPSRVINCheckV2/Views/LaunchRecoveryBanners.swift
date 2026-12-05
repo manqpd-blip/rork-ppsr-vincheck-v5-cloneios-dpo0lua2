@@ -128,6 +128,42 @@ struct ResultMigrationBanner: View {
     }
 }
 
+/// Blocking notice when card-library writes are frozen.
+///
+/// `PersistenceService` refuses every save while `storageFault` is set so an
+/// unreadable file cannot be overwritten with an empty library. This banner
+/// says so on the dashboard until the fault clears.
+struct StorageFaultBanner: View {
+    let fault: CardStorageFault
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "externaldrive.badge.exclamationmark")
+                    .font(.title3)
+                    .foregroundStyle(Color(red: 0.72, green: 0.22, blue: 0.18))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Card saving is paused")
+                        .font(.subheadline.weight(.semibold))
+                    Text(fault.message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(red: 0.72, green: 0.22, blue: 0.18).opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color(red: 0.72, green: 0.22, blue: 0.18).opacity(0.35), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Card saving is paused. \(fault.message)")
+    }
+}
+
 /// Shown when the app moved itself off a mode that kept killing it.
 struct AutoPinNoticeBanner: View {
     @State private var network = NetworkController.shared

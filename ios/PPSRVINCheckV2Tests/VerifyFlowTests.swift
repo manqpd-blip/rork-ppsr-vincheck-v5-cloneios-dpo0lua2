@@ -63,9 +63,25 @@ struct VerifyFlowTests {
     }
 
     @Test func aVerifyMembershipSurvivesASave() {
-        let card = failedCard()
+        let card = failedCard("4333440000000009")
         card.markNeedsPayWayVerify()
         #expect(card.needsPayWayVerify)
+
+        // Round-trip through the same PersistenceService encode/decode path
+        // that `saveCards` / `loadCards` use, restoring whatever was already
+        // on disk afterwards so the test does not strand the suite's library.
+        let previous = PersistenceService.shared.loadCards()
+        defer {
+            PersistenceService.shared.saveCardsNow(previous, allowingEmptyLibrary: true)
+        }
+
+        PersistenceService.shared.saveCardsNow([card], allowingEmptyLibrary: true)
+        let loaded = PersistenceService.shared.loadCards()
+        let restored = loaded.first { $0.id == card.id } ?? loaded.first { $0.number == card.number }
+
+        #expect(restored != nil)
+        #expect(restored?.needsPayWayVerify == true, "needsPayWayVerify must survive the card save path")
+        #expect(restored?.status == .dead)
     }
 
     @Test func aVerifyCardIsNotFilteredOutAsDead() {

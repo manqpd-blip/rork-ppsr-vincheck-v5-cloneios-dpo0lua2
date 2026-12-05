@@ -16,7 +16,7 @@ nonisolated enum CardBrand: String, Sendable, Codable {
         case .mastercard: "m.circle.fill"
         case .amex: "a.circle.fill"
         case .jcb: "j.circle.fill"
-        case .discover: "d.circle.fill"
+        case .discover: "d.square.fill"
         case .dinersClub: "d.circle.fill"
         case .unionPay: "u.circle.fill"
         case .unknown: "creditcard.fill"
@@ -24,26 +24,19 @@ nonisolated enum CardBrand: String, Sendable, Codable {
     }
 
     static func detect(_ number: String) -> CardBrand {
-        let n = number.filter { $0.isNumber }
-        if n.hasPrefix("4") { return .visa }
-        if n.hasPrefix("34") || n.hasPrefix("37") { return .amex }
-        if n.hasPrefix("35") { return .jcb }
-        if n.hasPrefix("36") || n.hasPrefix("38") || n.hasPrefix("300") || n.hasPrefix("301") || n.hasPrefix("302") || n.hasPrefix("303") || n.hasPrefix("304") || n.hasPrefix("305") { return .dinersClub }
-        if n.hasPrefix("6011") || n.hasPrefix("65") || n.hasPrefix("644") || n.hasPrefix("645") || n.hasPrefix("646") || n.hasPrefix("647") || n.hasPrefix("648") || n.hasPrefix("649") { return .discover }
-        if n.hasPrefix("62") { return .unionPay }
-        if n.hasPrefix("5") || n.hasPrefix("2") { return .mastercard }
-        return .unknown
+        CardNumberRules.detectBrand(number)
     }
 }
 
-/// A card's result. Only a PPSR check may ever set one of these.
+/// A card's result. Only paid registers — PPSR and BoatFacts — may set these.
 ///
 /// There used to be a `.tokenised` case here, and both the payment runner and
 /// the tokenise runner wrote `.working` and `.dead` directly. That made a
-/// bank's answer to a zero-dollar request rank equally with a paid PPSR report,
-/// and then kept the card out of every future import on the strength of it. A
-/// payment and a tokenisation are now badges — see `CardOutcomeBadge` — and
-/// this type answers exactly one question: what did PPSR say.
+/// bank's answer to a zero-dollar request rank equally with a paid register
+/// report, and then kept the card out of every future import on the strength of
+/// it. A payment and a tokenisation are now badges — see `CardOutcomeBadge` —
+/// and this type answers exactly one question: what did a paid register say.
+/// PayWay Verify settle is the one payment exception: a pass may restore Working.
 nonisolated enum CardStatus: String, Sendable, Codable {
     case untested = "Untested"
     case testing = "Testing"
@@ -144,13 +137,10 @@ final class TestCard: Identifiable {
     /// two is written — `applyPayment`, a migration, or a decode restoring an
     /// old library that only ever saved the one badge.
     private func syncPaymentHistory() {
-        guard let badge = paymentBadge else {
-            paymentHistory = []
-            return
-        }
-        if paymentHistory.first != badge {
-            paymentHistory.insert(badge, at: 0)
-        }
+        paymentHistory = PaymentHistoryPolicy.syncedHistory(
+            badge: paymentBadge,
+            existing: paymentHistory
+        )
     }
 
     /// What the card was before a payment or tokenisation borrowed its spinner.
@@ -719,8 +709,9 @@ final class TestCard: Identifiable {
     /// A pass returns the card to Working — this is the one place a payment is
     /// allowed to write a verdict, because settling the verify question is the
     /// whole job the user asked the payment to do. A fail leaves the card
-    /// exactly as the PPSR report left it, still in the Verify list, with the
-    /// payment badge telling the story.
+    /// exactly as the register left it. Either answer clears Verify membership
+    /// (`VerifyPolicy.failClearsMembership`); the payment badge (via
+    /// `applyPayment`) tells the money story.
     func settleVerification(passed: Bool) {
         guard needsPayWayVerify else { return }
         let registerSource: CardLedgerSource = verifyFailedRegister == .boatFacts ? .boatFacts : .ppsr
@@ -794,19 +785,24 @@ final class TestCard: Identifiable {
             failSettlement = nil
             rememberForever(.passed, source: .boatFacts, note: record.detail ?? "")
         case .declined:
-            // The bank refused the charge. Dead, like a PPSR fail — the
-            // tokenise confirmation pass decides whether it stays that way.
-            status = .dead
-            if let mark = retestMark {
-                failSettlement = FailSettlement(
-                    reason: record.detail ?? "",
-                    contradicted: mark.accountCode.isEmpty
-                        ? "the payment service accepted it"
-                        : "the payment service stored it as \(mark.accountCode)"
-                )
+            // While PayWay Verify is outstanding, a BoatFacts decline must not
+            // write Dead or a standing failed ledger row — Verify is still the
+            // deciding answer (StatusPolicy).
+            if StatusPolicy.boatFactsDeclineShouldWriteDead(needsPayWayVerify: needsPayWayVerify) {
+                status = .dead
+                if let mark = retestMark {
+                    failSettlement = FailSettlement(
+                        reason: record.detail ?? "",
+                        contradicted: mark.accountCode.isEmpty
+                            ? "the payment service accepted it"
+                            : "the payment service stored it as \(mark.accountCode)"
+                    )
+                }
+                retestMark = nil
+                rememberForever(.failed, source: .boatFacts, note: record.detail ?? "")
+            } else {
+                rememberForever(.unclear, source: .boatFacts, note: record.detail ?? "")
             }
-            retestMark = nil
-            rememberForever(.failed, source: .boatFacts, note: record.detail ?? "")
         case .undetermined, .failed:
             rememberForever(.unclear, source: .boatFacts, note: record.detail ?? "")
         }

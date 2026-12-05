@@ -441,7 +441,8 @@ nonisolated enum CardScreenReader {
         // out what could have been known here for nothing.
         guard CardExpiry.month(from: card.month) != nil else { return nil }
         guard CardExpiry.fullYear(from: card.year) != nil else { return nil }
-        guard card.cvv.count == 3 || card.cvv.count == 4 else { return nil }
+        let brand = CardNumberRules.detectBrand(card.number)
+        guard CardCVVRules.isValidDigits(card.cvv, brand: brand) else { return nil }
 
         switch OCRDigitRepair.repairingConfusedDigit(in: card.number) {
         case .notNeeded:

@@ -68,10 +68,16 @@ nonisolated enum PayAdvantageStore {
     /// they are shown ends up with something that actually resolves.
     static let customerCodeExample = PayAdvantageTestCards.customerCode
 
-    /// Sandbox test credentials supplied by the owner. Prefill only.
+    /// Sandbox prefills — DEBUG only. Release builds fail closed without Keychain.
+    #if DEBUG
     static let prefilledAlias = "Testing0"
     static let prefilledUsername = "test_74054842097843918b8cf6e31256051e"
     static let prefilledPassword = "e24696d5cc5d48f182017d17114f803f"
+    #else
+    static let prefilledAlias = ""
+    static let prefilledUsername = ""
+    static let prefilledPassword = ""
+    #endif
 
     /// The address as a person reads it: just the host, no scheme, no version.
     ///
@@ -88,6 +94,22 @@ nonisolated enum PayAdvantageStore {
     /// True when the address is Pay Advantage's sandbox rather than a live one.
     static func isSandbox(_ raw: String) -> Bool {
         hostLabel(raw).lowercased().contains("api.test.")
+    }
+
+    /// Refuse money ops when the host is live but credentials were never saved
+    /// for that host (still on empty/DEBUG sandbox prefills).
+    static func liveHostWithSandboxLoginComplaint(baseURL: String) -> String? {
+        guard !isSandbox(baseURL) else { return nil }
+        let alias = load(account: "alias")
+        let user = load(account: "username")
+        let pass = load(account: "password")
+        // No Keychain values at all on a live host — do not silently use DEBUG prefills.
+        if (alias == nil || alias?.isEmpty == true)
+            && (user == nil || user?.isEmpty == true)
+            && (pass == nil || pass?.isEmpty == true) {
+            return "This is a live payment host. Save login credentials for it in Settings before moving money."
+        }
+        return nil
     }
 
     private static let service = "com.ppsr.payadvantage"

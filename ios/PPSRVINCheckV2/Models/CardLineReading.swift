@@ -75,7 +75,7 @@ nonisolated enum CardLineIssue: Sendable, Equatable {
         case .noCardNumber:
             "No card number on this line"
         case .numberWrongLength(let count):
-            "Card number is \(count) digit\(count == 1 ? "" : "s") — needs 13 to 19"
+            "Card number is \(count) digit\(count == 1 ? "" : "s") — needs \(CardNumberRules.minimumDigits) to \(CardNumberRules.maximumDigits)"
         case .failsChecksum:
             "Fails the card checksum"
         case .notEnoughFields(let found):
@@ -87,7 +87,7 @@ nonisolated enum CardLineIssue: Sendable, Equatable {
         case .cvvWrongLength(let count):
             count == 0
                 ? "No CVV on this line"
-                : "CVV is \(count) digit\(count == 1 ? "" : "s") — needs 3 or 4"
+                : "CVV is \(count) digit\(count == 1 ? "" : "s") — needs the brand's exact length (3, or 4 for Amex)"
         }
     }
 }
@@ -326,8 +326,8 @@ nonisolated struct PasteCardReport: Sendable, Equatable {
 /// back either as a card or as a named failure.
 nonisolated enum CardLineParser {
     private static let separators: [String] = ["|", ":", ";", ",", "\t", " "]
-    private static let minimumNumberLength = 13
-    private static let maximumNumberLength = 19
+    private static let minimumNumberLength = CardNumberRules.minimumDigits
+    private static let maximumNumberLength = CardNumberRules.maximumDigits
 
     /// Reads a paste, in whichever of the two shapes it arrived in.
     ///
@@ -621,7 +621,8 @@ nonisolated enum CardLineParser {
         guard let expiry = reading else {
             return .issue(expiryIssue(for: expiryField, fieldCount: parts.count))
         }
-        guard cvv.count >= 3, cvv.count <= 4 else {
+        let brand = CardNumberRules.detectBrand(number)
+        guard CardCVVRules.isValidDigits(cvv, brand: brand) else {
             return .issue(.cvvWrongLength(cvv.count))
         }
 
@@ -629,7 +630,7 @@ nonisolated enum CardLineParser {
             number: number,
             month: expiry.month,
             year: expiry.year,
-            cvv: String(cvv.prefix(4)),
+            cvv: String(cvv.prefix(CardCVVRules.expectedLength(for: brand))),
             didReorderExpiry: expiry.didReorder
         ))
     }
@@ -703,7 +704,8 @@ nonisolated enum CardLineParser {
             }
             return .issue(.noExpiry)
         }
-        guard fields.cvv.count >= 3, fields.cvv.count <= 4 else {
+        let brand = CardNumberRules.detectBrand(number.digits)
+        guard CardCVVRules.isValidDigits(fields.cvv, brand: brand) else {
             return .issue(.cvvWrongLength(fields.cvv.count))
         }
 

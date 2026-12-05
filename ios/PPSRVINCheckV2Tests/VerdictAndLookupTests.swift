@@ -375,15 +375,15 @@ struct DuplicateAndExportTests {
 
     /// The app ships with one address, and "Reset to default" restores that one.
     @Test func theEmailListIsASingleTestAddress() {
-        #expect(EmailRotationService.defaultEmails == ["TEST@ppsr.org.gov.au"])
+        #expect(EmailRotationService.defaultEmails == ["TEST@ppsr.gov.au"])
 
         let service = EmailRotationService()
         service.resetToDefault()
         #expect(service.count == 1)
-        #expect(service.emails == ["TEST@ppsr.org.gov.au"])
+        #expect(service.emails == ["TEST@ppsr.gov.au"])
         // One address means every check uses it, rather than running out.
-        #expect(service.nextEmail() == "TEST@ppsr.org.gov.au")
-        #expect(service.nextEmail() == "TEST@ppsr.org.gov.au")
+        #expect(service.nextEmail() == "TEST@ppsr.gov.au")
+        #expect(service.nextEmail() == "TEST@ppsr.gov.au")
     }
 
     /// An import keeps the order it was pasted in, so the rotation is predictable.
@@ -442,7 +442,7 @@ struct DuplicateAndExportTests {
     @Test func nothingMalformedEverReachesThePool() {
         #expect(EmailRotationService.parse("@x.com a@ a@b a@@b.com .@. name only").isEmpty)
         #expect(EmailRotationService.isValidAddress("a@b.com"))
-        #expect(EmailRotationService.isValidAddress("TEST@ppsr.org.gov.au"))
+        #expect(EmailRotationService.isValidAddress("TEST@ppsr.gov.au"))
         #expect(EmailRotationService.isValidAddress("a@b..com") == false)
         #expect(EmailRotationService.isValidAddress("a@-b.com") == false)
     }

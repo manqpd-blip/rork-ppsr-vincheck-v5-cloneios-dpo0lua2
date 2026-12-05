@@ -50,11 +50,11 @@ private actor ScriptedCards: TokenisationServicing {
         cardholderName: String?
     ) async -> PayAdvantageTokeniseResult {
         sent += 1
-        return answers.isEmpty ? .undetermined(reason: "no answer") : answers.removeFirst()
+        return answers.isEmpty ? .undetermined(reason: "no answer", authorizationCode: nil) : answers.removeFirst()
     }
 
     func checkStatus(externalID: String, authorizationCode: String?) async -> PayAdvantageTokeniseResult {
-        .undetermined(reason: "unused")
+        .undetermined(reason: "unused", authorizationCode: nil)
     }
 }
 
@@ -98,7 +98,7 @@ private actor ScriptedChecker: MoneyServicing {
         lastPaymentCode = paymentCode
         lastKind = kind
         return statusAnswers.isEmpty
-            ? .undetermined(reason: "still unclear")
+            ? .undetermined(reason: "still unclear", authorizationCode: nil)
             : statusAnswers.removeFirst()
     }
 }
@@ -751,7 +751,7 @@ final class MoneyRuleTests: XCTestCase {
     func testAStatusCheckThatIsStillUnclearLeavesTheRecordAlone() async {
         let ledger = makeLedger()
         let card = makeCard()
-        let service = ScriptedChecker(statusAnswers: [.undetermined(reason: "still nothing")])
+        let service = ScriptedChecker(statusAnswers: [.undetermined(reason: "still nothing", authorizationCode: nil)])
         let unclear = MoneyActionRecord(
             cardID: card.id,
             kind: .charge,

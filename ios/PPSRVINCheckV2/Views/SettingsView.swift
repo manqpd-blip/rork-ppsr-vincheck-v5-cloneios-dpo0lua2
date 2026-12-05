@@ -1352,8 +1352,8 @@ struct SettingsView: View {
             Text("Debug")
         } footer: {
             Text(vm.debugMode
-                 ? "On by default so every verdict leaves evidence behind. The \(vm.screenshotCap) most recent captures are kept, at a size chosen to stay readable without filling memory; older ones are discarded automatically."
-                 : "Enable to keep the verdict picture from each check. Without it, disputing a result means paying for another search.")
+                 ? "Captures the verdict picture from each check. DEBUG builds start with this on; Release starts off so shipping builds do not photograph card flows unless you turn it on. The \(vm.screenshotCap) most recent captures are kept."
+                 : "Enable to keep the verdict picture from each check. Without it, disputing a result means paying for another search. Release builds leave this off by default.")
         }
     }
 
@@ -1403,10 +1403,11 @@ struct SettingsView: View {
 
     private var batchFooter: String {
         let cap = vm.batchCap.rawValue
-        let queued = vm.untestedCards.count
+        // Spendable queue only — same rule as batch / Notch / ScreenCheck.
+        let queued = LibraryCoordinator.waitingCount(in: vm.cards)
         var text = "A run works through \(cap) cards, stops, and shows you what came back. Carry on to the next wave then, or leave it — the app remembers exactly where it stopped, including after you close it."
         if queued > cap {
-            let waves = Int((Double(queued) / Double(cap)).rounded(.up))
+            let waves = LibraryCoordinator.waveETA(queued: queued, cap: cap).waves
             text += " Your \(queued) queued cards would take \(waves) waves."
         }
         if vm.hasParkedWork {
@@ -1732,7 +1733,7 @@ struct SettingsView: View {
     private var rotationFooter: String {
         let base = "On by default. Each check draws from a shuffled pool of \(vm.rotationEmailCount) — every address is used once before any repeats, and the order is shuffled again each lap, so no two runs go out in the same sequence."
         guard vm.environmentEmailCount > 0 else {
-            return base + " Import your own CSV, or reset to the built-in TEST@ppsr.org.gov.au address at any time."
+            return base + " Import your own CSV, or reset to the built-in TEST@ppsr.gov.au address at any time."
         }
         return base + " \(vm.environmentEmailCount) came from \(EmailRotationService.environmentKey), split automatically however they were written, and edits there are picked up on the next launch. Importing a CSV or clearing the pool takes over from it; reload to go back to the configured list."
     }

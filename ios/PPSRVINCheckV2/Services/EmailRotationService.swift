@@ -61,7 +61,7 @@ final class EmailRotationService {
     static let environmentKey = "EXPO_PUBLIC_EMAIL_LIST"
 
     /// The only address the app ships with, used when the environment is empty.
-    static let defaultEmails: [String] = ["TEST@ppsr.org.gov.au"]
+    static let defaultEmails: [String] = ["TEST@ppsr.gov.au"]
 
     var emails: [String] = [] {
         didSet {

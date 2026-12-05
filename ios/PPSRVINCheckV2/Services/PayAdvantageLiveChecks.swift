@@ -390,7 +390,7 @@ enum PayAdvantageLiveChecks {
         case .tokenised(_, let account, _, let status):
             proof.expect(!account.isEmpty, "The lookup should return the stored-card code.")
             proof.note("Found \(code): \(status ?? "no status"), stored as \(account).")
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             proof.expect(
                 !reason.contains("no record"),
                 "The lookup could not find an attempt that definitely exists: \(reason)"
@@ -421,7 +421,7 @@ enum PayAdvantageLiveChecks {
         switch result {
         case .tokenised(_, let account, _, let status):
             proof.note("Found by reference: \(status ?? "no status"), stored as \(account).")
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             proof.expect(
                 !reason.localizedCaseInsensitiveContains("no record"),
                 "The search could not find a reference that definitely exists — the results "
@@ -649,7 +649,7 @@ enum PayAdvantageLiveChecks {
             if let status = receipt.paymentStatus {
                 proof.note("Settlement: \(status)")
             }
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             // Recorded, not retried — and the next check proves it is findable.
             context.chargeExternalID = reference
             proof.note("Unclear, and deliberately not resent: \(reason)")
@@ -686,7 +686,7 @@ enum PayAdvantageLiveChecks {
         switch result {
         case .succeeded(let receipt):
             proof.note("Found: \(receipt.status ?? receipt.paymentStatus ?? "no status").")
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             proof.expect(
                 !reason.localizedCaseInsensitiveContains("no record"),
                 "A charge that was definitely made could not be found again: \(reason)"
@@ -790,7 +790,7 @@ enum PayAdvantageLiveChecks {
             "Stored as \(account)\(status.map { ", status \($0)" } ?? "")."
         case .declined(let reason, let failCode, _):
             "\(reason ?? "No reason given.") \(failCode.map { "(\($0))" } ?? "")"
-        case .undetermined(let reason), .notAttempted(let reason):
+        case .undetermined(let reason, _), .notAttempted(let reason):
             reason
         case .requestRejected(let reason, let code):
             "\(reason) (HTTP \(code))"
@@ -803,7 +803,7 @@ enum PayAdvantageLiveChecks {
             "Status \(receipt.status ?? "none")."
         case .declined(let reason, let failCode):
             "\(reason) \(failCode.map { "(\($0))" } ?? "")"
-        case .undetermined(let reason), .notAttempted(let reason):
+        case .undetermined(let reason, _), .notAttempted(let reason):
             reason
         }
     }

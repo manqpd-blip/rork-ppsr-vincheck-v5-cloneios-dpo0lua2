@@ -384,7 +384,7 @@ final class MoneyLedger {
             return record
         }
 
-        let refreshed = Self.record(
+        var refreshed = Self.record(
             from: result,
             kind: record.kind,
             cardID: record.cardID,
@@ -394,11 +394,42 @@ final class MoneyLedger {
             timestamp: record.timestamp,
             paymentCode: record.paymentCode
         )
+        // A status check that learns a hold was captured/voided must not reopen
+        // it as an actionable open hold (isSettled defaults false on new records).
+        if record.kind == .hold, case .succeeded(let receipt) = result {
+            if Self.holdLooksAlreadySettled(receipt) {
+                refreshed.isSettled = true
+            }
+        }
+        // Capture/release successes are terminal for that action row.
+        if (record.kind == .capture || record.kind == .release), case .succeeded = result {
+            refreshed.isSettled = true
+        }
         guard let index = records.firstIndex(where: { $0.id == record.id }) else { return refreshed }
         records[index] = refreshed
         save()
         lastMessage = refreshed.message ?? refreshed.headline
         return refreshed
+    }
+
+    /// True when a hold status reply shows the bank already captured or voided it.
+    private static func holdLooksAlreadySettled(_ receipt: MoneyReceipt) -> Bool {
+        if let captured = receipt.amountCaptured, MoneyAmount.decimal(captured) != nil {
+            let value = MoneyAmount.decimal(captured) ?? 0
+            if value > 0 { return true }
+        }
+        let status = (receipt.status ?? "").lowercased()
+        if status.contains("captured") || status.contains("voided") || status.contains("released") {
+            return true
+        }
+        // A payment code on a hold usually means capture already created a payment.
+        if let pay = receipt.paymentCode, !pay.isEmpty, status.contains("success") == false {
+            // paymentCode alone is weak; only treat as settled with capture evidence.
+        }
+        if let pay = receipt.paymentCode, !pay.isEmpty, receipt.amountCaptured != nil {
+            return true
+        }
+        return false
     }
 
     // MARK: - Running

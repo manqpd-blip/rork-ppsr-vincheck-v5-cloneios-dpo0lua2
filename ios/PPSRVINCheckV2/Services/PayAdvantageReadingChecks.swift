@@ -1132,7 +1132,7 @@ enum PayAdvantageReadingChecks {
         )
 
         let result = PayAdvantageParsing.tokenisation(data: wrapped, statusCode: 504)
-        if case .undetermined(let reason) = result {
+        if case .undetermined(let reason, _) = result {
             proof.expect(
                 reason.localizedCaseInsensitiveContains("undetermined"),
                 "The reason should say what the service actually answered, not just the status number."

@@ -9,9 +9,10 @@ import Foundation
 /// happened: one copy drifted from the entitlements and the app quietly lost access
 /// to its own data — no crash, no error, just widgets that read as empty.
 ///
-/// Must stay identical to the `com.apple.security.application-groups` entry in both
-/// `PPSRVINCheckV2.entitlements` and `PPSRRunWidget.entitlements`. `AppGroupTests`
-/// asserts the container is genuinely reachable so a mismatch fails loudly.
+/// Must stay identical to the `com.apple.security.application-groups` entry in
+/// `PPSRVINCheckV2.entitlements`, `PPSRRunWidget.entitlements`, and
+/// `PPSRImportShare.entitlements` (three targets). `AppGroupTests` asserts the
+/// container is genuinely reachable so a mismatch fails loudly.
 ///
 /// The name still carries the project's former title. That is deliberate: the
 /// identifier is registered with Apple and renaming it would strand every stored

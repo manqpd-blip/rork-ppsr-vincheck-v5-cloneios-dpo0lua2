@@ -22,14 +22,30 @@ final class PPSRVINCheckV2UITests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
+    /// Launch helpers for a deterministic UI library.
+    ///
+    /// Pass `-uitesting` so the app can recognise a UI-test session, and
+    /// `-seedCards` when the suite needs a non-empty card library. Seeding is
+    /// opt-in: without it, tests that need cards must `XCTSkip` rather than
+    /// return early and look green.
+    private func launchApp(seedCards: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        var arguments = ["-uitesting"]
+        if seedCards {
+            arguments.append("-seedCards")
+        }
+        app.launchArguments = arguments
+        app.launch()
+        return app
+    }
+
     /// Every tab must actually be reachable.
     ///
     /// The activity log was once fully built but linked from nowhere, so the app's own
     /// diagnostics were invisible. This fails if a destination is dropped again.
     @MainActor
     func testEveryTabIsReachable() throws {
-        let app = XCUIApplication()
-        app.launch()
+        let app = launchApp()
 
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The tab bar never appeared")
@@ -45,8 +61,9 @@ final class PPSRVINCheckV2UITests: XCTestCase {
     /// Selecting cards must offer a way to launch a run on exactly those cards.
     @MainActor
     func testSelectingCardsOffersALaunchAction() throws {
-        let app = XCUIApplication()
-        app.launch()
+        // Prefer `-seedCards` once the app honours it; until then skip an empty
+        // library instead of returning early (which was a false green).
+        let app = launchApp(seedCards: true)
 
         app.tabBars.firstMatch.buttons["Cards"].tap()
 
@@ -63,8 +80,9 @@ final class PPSRVINCheckV2UITests: XCTestCase {
 
         let firstCard = app.cells.firstMatch
         guard firstCard.waitForExistence(timeout: 2) else {
-            // A fresh install has no cards; there is nothing to select and that is fine.
-            return
+            // Empty library: skip rather than pass. Seed with `-seedCards` when
+            // the app supports it so this path exercises a real selection.
+            throw XCTSkip("No cards in the library — launch with -seedCards to exercise selection")
         }
         firstCard.tap()
 
@@ -76,7 +94,9 @@ final class PPSRVINCheckV2UITests: XCTestCase {
     func testLaunchPerformance() throws {
         // This measures how long it takes to launch your application.
         measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
+            let app = XCUIApplication()
+            app.launchArguments = ["-uitesting"]
+            app.launch()
         }
     }
 }

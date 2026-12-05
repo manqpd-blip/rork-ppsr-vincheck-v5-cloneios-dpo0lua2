@@ -344,6 +344,10 @@ private struct BoatFactsLiveWatchSheet: View {
 ///
 /// Split out so the type-checker can finish an archive. They still present
 /// from the root — a payment hand-off can happen from any tab.
+///
+/// Presentation flags still drive the covers during migration; `presentationRouter`
+/// tracks the exclusive destination so `openOneTapList()` can clear competing
+/// result sheets before raising the list (see `AutomationViewModel.openOneTapList`).
 private struct RootCovers: ViewModifier {
     @Bindable var vm: AutomationViewModel
     @Binding var selectedTab: AppTab
@@ -351,22 +355,22 @@ private struct RootCovers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $vm.showOneTapList) {
+            .fullScreenCover(isPresented: oneTapListPresented) {
                 oneTapListCover
             }
-            .sheet(isPresented: $vm.showQueue) {
+            .sheet(isPresented: queuePresented) {
                 queueSheet
             }
-            .sheet(isPresented: $vm.showConnectionSheet) {
+            .sheet(isPresented: connectionPresented) {
                 ConnectionSheetView()
             }
-            .sheet(isPresented: $vm.showBatchResultSheet) {
+            .sheet(isPresented: batchResultPresented) {
                 batchResultSheet
             }
-            .sheet(isPresented: $vm.showTokenisationResultSheet) {
+            .sheet(isPresented: tokenisationResultPresented) {
                 tokenisationSummarySheet
             }
-            .sheet(isPresented: $vm.showWayResultSheet) {
+            .sheet(isPresented: wayResultPresented) {
                 wayResultSheet
             }
             // The live PayWay page, popped up wherever the user happens to
@@ -433,6 +437,7 @@ private struct RootCovers: ViewModifier {
             }
             .alert("Route Is Blocked", isPresented: $vm.showNetworkBlockAlert) {
                 Button("Open Connection") {
+                    vm.presentationRouter.open(.connection)
                     vm.showConnectionSheet = true
                 }
                 Button("Not Now", role: .cancel) {}
@@ -441,9 +446,53 @@ private struct RootCovers: ViewModifier {
             }
     }
 
+    /// Keeps the presentation flag and `presentationRouter` in step.
+    private func coverBinding(
+        flag: ReferenceWritableKeyPath<AutomationViewModel, Bool>,
+        destination: PresentationRouter.Destination
+    ) -> Binding<Bool> {
+        Binding(
+            get: { vm[keyPath: flag] },
+            set: { presented in
+                vm[keyPath: flag] = presented
+                if presented {
+                    vm.presentationRouter.open(destination)
+                } else if vm.presentationRouter.active == destination {
+                    vm.presentationRouter.dismiss()
+                }
+            }
+        )
+    }
+
+    private var oneTapListPresented: Binding<Bool> {
+        coverBinding(flag: \.showOneTapList, destination: .oneTapList)
+    }
+
+    private var queuePresented: Binding<Bool> {
+        coverBinding(flag: \.showQueue, destination: .queue)
+    }
+
+    private var connectionPresented: Binding<Bool> {
+        coverBinding(flag: \.showConnectionSheet, destination: .connection)
+    }
+
+    private var batchResultPresented: Binding<Bool> {
+        coverBinding(flag: \.showBatchResultSheet, destination: .batchResult)
+    }
+
+    private var tokenisationResultPresented: Binding<Bool> {
+        coverBinding(flag: \.showTokenisationResultSheet, destination: .tokenisationResult)
+    }
+
+    private var wayResultPresented: Binding<Bool> {
+        coverBinding(flag: \.showWayResultSheet, destination: .wayResult)
+    }
+
     private var oneTapListCover: some View {
         NavigationStack {
-            OneTapListView(vm: vm, onDone: { vm.showOneTapList = false })
+            OneTapListView(vm: vm, onDone: {
+                oneTapListPresented.wrappedValue = false
+            })
         }
         .tint(.teal)
         .preferredColorScheme(vm.appearanceMode.colorScheme)
@@ -454,7 +503,7 @@ private struct RootCovers: ViewModifier {
             QueueView(vm: vm)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { vm.showQueue = false }
+                        Button("Done") { queuePresented.wrappedValue = false }
                     }
                 }
                 .navigationDestination(for: CardRoute.self) { route in

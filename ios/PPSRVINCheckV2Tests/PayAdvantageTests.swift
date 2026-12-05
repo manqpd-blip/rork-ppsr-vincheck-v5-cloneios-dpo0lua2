@@ -128,7 +128,7 @@ private actor ScriptedTokeniser: TokenisationServicing {
 
     func checkStatus(externalID: String, authorizationCode: String?) async -> PayAdvantageTokeniseResult {
         statusChecks.append(externalID)
-        return .undetermined(reason: "unused in this test")
+        return .undetermined(reason: "unused in this test", authorizationCode: nil)
     }
 }
 
@@ -546,7 +546,7 @@ final class PayAdvantageTests: XCTestCase {
         let call = MutableInt()
         let tokeniser = ScriptedTokeniser { _ in
             switch call.increment() {
-            case 1: .undetermined(reason: "connection lost mid-send")
+            case 1: .undetermined(reason: "connection lost mid-send", authorizationCode: nil)
             case 2: .declined(reason: "Declined", failCode: "51", cvnResponse: nil)
             default:
                 .tokenised(authorizationCode: nil, accountCode: "YBRU6A", cvnResponse: nil, status: nil)
@@ -581,7 +581,7 @@ final class PayAdvantageTests: XCTestCase {
     }
 
     func testUndeterminedIsRecordedButNeverRetried() async {
-        let tokeniser = ScriptedTokeniser { _ in .undetermined(reason: "ambiguous") }
+        let tokeniser = ScriptedTokeniser { _ in .undetermined(reason: "ambiguous", authorizationCode: nil) }
         let card = makeCard()
         var records: [TokenisationRecord] = []
         let runner = TokenisationRunner()

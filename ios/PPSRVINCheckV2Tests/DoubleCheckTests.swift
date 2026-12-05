@@ -37,7 +37,7 @@ private actor ScriptedPayService: TokenisationServicing {
     ) async -> PayAdvantageTokeniseResult {
         sends.append(externalID)
         guard !sendAnswers.isEmpty else {
-            return .undetermined(reason: "no send answer scripted")
+            return .undetermined(reason: "no send answer scripted", authorizationCode: nil)
         }
         return sendAnswers.count == 1 ? sendAnswers[0] : sendAnswers.removeFirst()
     }
@@ -45,7 +45,7 @@ private actor ScriptedPayService: TokenisationServicing {
     func checkStatus(externalID: String, authorizationCode: String?) async -> PayAdvantageTokeniseResult {
         lookups.append(externalID)
         guard !statusAnswers.isEmpty else {
-            return .undetermined(reason: "still nothing")
+            return .undetermined(reason: "still nothing", authorizationCode: nil)
         }
         return statusAnswers.count == 1 ? statusAnswers[0] : statusAnswers.removeFirst()
     }
@@ -102,11 +102,11 @@ struct TokenisationSettlerTests {
     @Test func anUnclearAnswerIsWaitedOutUntilItSettles() async {
         let service = ScriptedPayService(
             sends: [],
-            statuses: [.undetermined(reason: "still processing"), stored]
+            statuses: [.undetermined(reason: "still processing", authorizationCode: nil), stored]
         )
 
         let settled = await TokenisationSettler.settle(
-            initial: .undetermined(reason: "gateway timed out"),
+            initial: .undetermined(reason: "gateway timed out", authorizationCode: nil),
             externalID: "ref-1",
             service: service,
             sleep: noWait
@@ -126,7 +126,7 @@ struct TokenisationSettlerTests {
         let service = ScriptedPayService(sends: [], statuses: [refused])
 
         let settled = await TokenisationSettler.settle(
-            initial: .undetermined(reason: "no answer yet"),
+            initial: .undetermined(reason: "no answer yet", authorizationCode: nil),
             externalID: "ref-1",
             service: service,
             sleep: noWait
@@ -141,10 +141,10 @@ struct TokenisationSettlerTests {
     /// The waits are bounded. An answer that never arrives is still unclear, and
     /// the manual refresh remains the last resort rather than an infinite loop.
     @Test func anAnswerThatNeverArrivesStaysUnclear() async {
-        let service = ScriptedPayService(sends: [], statuses: [.undetermined(reason: "still nothing")])
+        let service = ScriptedPayService(sends: [], statuses: [.undetermined(reason: "still nothing", authorizationCode: nil)])
 
         let settled = await TokenisationSettler.settle(
-            initial: .undetermined(reason: "connection lost"),
+            initial: .undetermined(reason: "connection lost", authorizationCode: nil),
             externalID: "ref-1",
             service: service,
             waits: [1, 1, 1],
@@ -153,7 +153,7 @@ struct TokenisationSettlerTests {
 
         #expect(settled.reasks == 3)
         #expect(!settled.didSettle)
-        if case .undetermined(let reason) = settled.result {
+        if case .undetermined(let reason, _) = settled.result {
             #expect(reason == "still nothing", "the newest wording describes it better")
         } else {
             Issue.record("It should still be unclear")
@@ -169,13 +169,13 @@ struct TokenisationSettlerTests {
         )
 
         let settled = await TokenisationSettler.settle(
-            initial: .undetermined(reason: "gateway timed out"),
+            initial: .undetermined(reason: "gateway timed out", authorizationCode: nil),
             externalID: "ref-1",
             service: service,
             sleep: noWait
         )
 
-        if case .undetermined(let reason) = settled.result {
+        if case .undetermined(let reason, _) = settled.result {
             #expect(reason == "gateway timed out")
         } else {
             Issue.record("The send's own answer should stand")
@@ -186,7 +186,7 @@ struct TokenisationSettlerTests {
     /// which is the entire point.
     @Test @MainActor func aRunSettlesItsOwnUnclearAnswers() async {
         let service = ScriptedPayService(
-            sends: [.undetermined(reason: "gateway timed out")],
+            sends: [.undetermined(reason: "gateway timed out", authorizationCode: nil)],
             statuses: [stored]
         )
         let card = makeCard()
@@ -357,7 +357,7 @@ struct DoubleCheckRunnerTests {
         runner.onConfirmedDead = { confirmed.append($0.id) }
         let tally = await runner.run(
             cards: [card],
-            service: ScriptedPayService(sends: [.undetermined(reason: "no answer")])
+            service: ScriptedPayService(sends: [.undetermined(reason: "no answer", authorizationCode: nil)])
         )
 
         #expect(tally.unclear == 1)
@@ -373,7 +373,7 @@ struct DoubleCheckRunnerTests {
     @Test func aSlowAnswerIsStillWaitedOutHere() async {
         let card = failedCard()
         let service = ScriptedPayService(
-            sends: [.undetermined(reason: "gateway timed out")],
+            sends: [.undetermined(reason: "gateway timed out", authorizationCode: nil)],
             statuses: [stored]
         )
 
@@ -416,8 +416,8 @@ struct DoubleCheckRunnerTests {
             failedCard("4200000000000003"),
         ]
         let service = ScriptedPayService(
-            sends: [.undetermined(reason: "no answer"), refused, stored],
-            statuses: [.undetermined(reason: "still nothing")]
+            sends: [.undetermined(reason: "no answer", authorizationCode: nil), refused, stored],
+            statuses: [.undetermined(reason: "still nothing", authorizationCode: nil)]
         )
 
         let runner = DoubleCheckRunner()

@@ -1,6 +1,7 @@
 import Foundation
 
-/// The permanent record of every **PPSR** verdict this app has ever reached.
+/// The permanent record of every **paid register** verdict this app has ever
+/// reached — PPSR and BoatFacts (`StatusPolicy.isAuthoritativeRegister`).
 ///
 /// Nothing in here is ever pruned. That is the whole point, and it is what makes
 /// it different from every other store in the app: the card library forgets a
@@ -10,12 +11,12 @@ import Foundation
 /// afternoon, out of the next spreadsheet, with nothing anywhere to say it had
 /// already been tried.
 ///
-/// PPSR only, and that restriction is load-bearing. This file is what decides
-/// which numbers an import leaves out, and it used to accept bank declines and
-/// tokenisation outcomes on equal footing with a paid report. A card the bank
-/// happened to refuse at zero dollars was therefore struck out of every future
-/// spreadsheet on evidence that says nothing whatever about PPSR. Writes from
-/// any other source are now refused at the door — see `record`.
+/// Paid registers only, and that restriction is load-bearing. This file is what
+/// decides which numbers an import leaves out, and it used to accept bank
+/// declines and tokenisation outcomes on equal footing with a paid report. A
+/// card the bank happened to refuse at zero dollars was therefore struck out of
+/// every future spreadsheet on evidence that says nothing about a register.
+/// Writes from any other source are refused at the door — see `record`.
 ///
 /// One row per card number, updated in place. A hundred thousand rows is a few
 /// megabytes, which is a price worth paying to never spend on the same dead card

@@ -45,7 +45,7 @@ struct QueueView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { card in
-            Text("\(card.brand.rawValue) \(card.displayNumber) is removed from the app along with its test history.")
+            Text("\(card.brand.rawValue) \(card.displayNumber) moves to Removed and can be restored. Test history stays with it.")
         }
     }
 
