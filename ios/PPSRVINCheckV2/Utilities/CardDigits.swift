@@ -69,4 +69,26 @@ nonisolated enum CardDigits {
     static func lastFour(_ number: String) -> String {
         String(plain(number).suffix(4))
     }
+
+    /// Lock-screen / widget / export-safe mask: retains brand-readable shape, hides PAN body.
+    ///
+    /// Example: `4242424242424242` → `•••• •••• •••• 4242`.
+    static func masked(_ number: String) -> String {
+        let digits = plain(number)
+        guard digits.count >= 4 else { return "••••" }
+        let last = String(digits.suffix(4))
+        let groups = max(1, (digits.count - 4 + groupSize - 1) / groupSize)
+        let bullets = Array(repeating: "••••", count: groups).joined(separator: " ")
+        return "\(bullets) \(last)"
+    }
+
+    /// Masks a pipe-format line `number|mm|yy|cvv` for extension surfaces.
+    static func maskedPipeLine(_ line: String) -> String {
+        let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 1 else { return masked(line) }
+        var out = parts
+        out[0] = masked(parts[0])
+        if out.count >= 4 { out[3] = "•••" }
+        return out.joined(separator: "|")
+    }
 }

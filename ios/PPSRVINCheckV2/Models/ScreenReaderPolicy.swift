@@ -18,13 +18,12 @@ nonisolated struct ScreenReaderPolicy: Sendable, Equatable {
     /// Whether a corrected digit must be corroborated before a search is spent.
     var confirmsRepairedNumber: Bool
 
-    /// What a fresh install gets: today's behaviour, plus the free second look.
+    /// What a fresh install gets: on-device tiers only, plus the free second look.
     ///
-    /// The cloud tier stays on because turning it off silently would quietly lower
-    /// the hit rate of an app that already works. The second look is on because it
-    /// costs a moment and saves a wasted search.
+    /// Cloud vision is opt-in (Settings) so card screenshots never leave the device
+    /// unless the user explicitly enables the off-device tier.
     static let `default` = ScreenReaderPolicy(
-        allowsCloudTier: true,
+        allowsCloudTier: false,
         confirmsRepairedNumber: true
     )
 

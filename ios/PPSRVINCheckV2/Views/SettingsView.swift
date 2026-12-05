@@ -2117,7 +2117,7 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section {
-            LabeledContent("Version", value: "7.0.0")
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
             LabeledContent("Engine", value: "WKWebView Live")
             LabeledContent("Cards", value: "Unlimited · Local")
             LabeledContent("Screenshots", value: "\(vm.screenshotCap) most recent")

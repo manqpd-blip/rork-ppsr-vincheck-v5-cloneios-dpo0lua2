@@ -32,8 +32,20 @@ final class WayPaymentRecordStore {
     }
 
     func load() -> [WayPaymentRecord] {
-        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([WayPaymentRecord].self, from: data)) ?? []
+        guard let url = fileURL, let raw = try? Data(contentsOf: url) else { return [] }
+        let data: Data
+        do {
+            data = try CardVault.open(raw)
+        } catch {
+            AppLog.failure(AppLog.persistence, "WayPaymentRecordStore open failed", error: error)
+            return []
+        }
+        do {
+            return try JSONDecoder().decode([WayPaymentRecord].self, from: data)
+        } catch {
+            AppLog.failure(AppLog.persistence, "WayPaymentRecordStore decode failed", error: error)
+            return []
+        }
     }
 
     /// Adds a record to the top of the store.
@@ -57,11 +69,31 @@ final class WayPaymentRecordStore {
     }
 
     private func save(_ records: [WayPaymentRecord]) {
-        guard let url = fileURL, let data = try? JSONEncoder().encode(records) else { return }
+        guard let url = fileURL else {
+            AppLog.failure(AppLog.persistence, "WayPaymentRecordStore missing file URL")
+            return
+        }
+        let plain: Data
+        do {
+            plain = try JSONEncoder().encode(records)
+        } catch {
+            AppLog.failure(AppLog.persistence, "WayPaymentRecordStore encode failed", error: error)
+            return
+        }
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                AppLog.failure(AppLog.persistence, "WayPaymentRecordStore mkdir failed", error: error)
+                return
+            }
         }
-        try? data.write(to: url, options: .atomic)
+        do {
+            let sealed = try CardVault.seal(plain)
+            try sealed.write(to: url, options: .atomic)
+        } catch {
+            AppLog.failure(AppLog.persistence, "WayPaymentRecordStore seal/write failed", error: error)
+        }
     }
 }

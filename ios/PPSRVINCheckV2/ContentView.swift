@@ -38,7 +38,8 @@ nonisolated private struct SettingsSnapshot: Equatable, Sendable {
 }
 
 struct ContentView: View {
-    @State private var vm = AutomationViewModel()
+    /// Same instance as `AppContainer.shared.automation` — DI root owns the graph.
+    @State private var vm = AppContainer.shared.automation
     @State private var selectedTab: AppTab
     @State private var isDropTargeted: Bool = false
     /// Held rather than read through the singleton at the point of use, so the

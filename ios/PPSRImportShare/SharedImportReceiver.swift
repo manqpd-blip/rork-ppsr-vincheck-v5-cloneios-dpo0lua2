@@ -153,7 +153,16 @@ nonisolated enum SharedImportReceiver {
         _ work: @escaping @Sendable () async throws -> SharedImportFile
     ) async throws -> SharedImportFile {
         try await withThrowingTaskGroup(of: SharedImportFile.self) { group in
-            group.addTask { try await work() }
+            group.addTask {
+                let file = try await work()
+                // Timeout cancels this task; drop the inbox file so a late
+                // NSItemProvider completion cannot leave an orphan import.
+                if Task.isCancelled {
+                    SharedImportInbox.remove(file)
+                    throw CancellationError()
+                }
+                return file
+            }
             group.addTask {
                 try await Task.sleep(for: handoverTimeout)
                 throw SharedImportReceiverError.timedOut

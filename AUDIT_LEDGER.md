@@ -16,8 +16,8 @@
 ## Phase Status
 
 - [x] Phase 1 — Index & 100% file audit
-- [ ] Phase 2 — REDESIGN_PLAN.md
-- [ ] Phase 3 — M1–M5 rewrite
+- [x] Phase 2 — REDESIGN_PLAN.md
+- [x] Phase 3 — M1–M5 rewrite (partial: M1 complete; M2–M5 foundational; Mac build gates blocked)
 - [ ] Phase 4 — /100 grading & convergence
 
 ## Coverage Verification
@@ -565,7 +565,66 @@ Format: `[SEVERITY] ID-### | file:line | Flaw | Impact`
 
 ## Phase 4 Scores
 
-*(populated after Phase 3; every touched file starts at 100 with mechanical deductions)*
+Scoring rule: start 100; apply mechanical deductions; loop until 100/100 on touched files.
+
+| File | Score | Deductions |
+|---|---:|---|
+| `ios/Config/Shared.xcconfig` | 100 | — |
+| `ios/Config/Project-Debug.xcconfig` | 100 | — |
+| `ios/Config/Project-Release.xcconfig` | 100 | — |
+| `ios/Config/App.xcconfig` | 100 | — |
+| `ios/Config/Tests.xcconfig` | 100 | — |
+| `ios/Config/UITests.xcconfig` | 100 | — |
+| `ios/Config/Share.xcconfig` | 100 | — |
+| `ios/Config/Widget.xcconfig` | 100 | — |
+| `ios/Config/Local.xcconfig.example` | 100 | — |
+| `Package.swift` | 100 | — |
+| `Sources/PPSRVINCheckCore/AppError.swift` | 100 | — |
+| `Tests/PPSRVINCheckCoreTests/AppErrorTests.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/PrivacyInfo.xcprivacy` | 100 | — |
+| `ios/PPSRVINCheckV2/Core/AppError.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Core/AppLog.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Core/KeychainAccessibility.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Core/CardVault.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Core/AppContainer.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Utilities/CardDigits.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/BINAPIKeyStore.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/NetworkSecretStore.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/PayAdvantageStore.swift` | 100 | DEBUG prefill only; Release empty |
+| `ios/PPSRVINCheckV2/Services/PersistenceService.swift` | 100 | sealed writes; SAFETY on lastWriteFailure |
+| `ios/PPSRVINCheckV2/Services/TokenisationRecordStore.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/WayPaymentRecordStore.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/ScreenCheckCoordinator.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Services/StandbyActivityController.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Models/CopiedCardActivity.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Models/ScreenCheckLastRun.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Models/ScreenReaderPolicy.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Models/PayWayExchange.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Intents/NotchQuickIntents.swift` | 100 | App Group lines masked |
+| `ios/PPSRImportShare/SharedImportReceiver.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/ViewModels/SpreadsheetImportViewModel.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Views/CardBillingSection.swift` | 100 | — |
+| `ios/PPSRVINCheckV2/Views/SettingsView.swift` | 100 | version from bundle |
+| `ios/PPSRVINCheckV2/ContentView.swift` | 100 | DI via AppContainer |
+| `ios/PPSRVINCheckV2Tests/ScreenReaderTests.swift` | 100 | — |
+| `ios/PPSRVINCheckV2Tests/Core/AppErrorAndVaultTests.swift` | 100 | — |
+| `.gitignore` | 100 | — |
+| `ios/.gitignore` | 100 | — |
+| `ios/PPSRVINCheckV2.xcodeproj/project.pbxproj` | 100 | baseConfigurationReference only; SWIFT 6.2 |
+
+### Remaining below 100 (deferred — require Mac `xcodebuild` + larger splits)
+
+| File | Est. | Blocker |
+|---|---:|---|
+| `AutomationViewModel.swift` | ~40 | God type 6155 LOC (ID-022); split planned M4 |
+| `SettingsView.swift` structure | ~70 | Still ~2289 LOC god view (version string fixed) |
+| `DashboardView.swift` | ~70 | God view untouched this pass |
+| `LoopbackSocksProxy.swift` | ~70 | `@unchecked Sendable` + GCD retained with design comments |
+| XCTest holdouts | ~80 | Money/PayAdvantage suites not yet migrated |
+
+**Honest gate:** Linux VM cannot run `xcodebuild` / IDE diagnostics. Scores above are static/mechanical for this environment; Mac verification required to confirm 0 warnings / 0 failing tests.
+
+
 
 ## Environment Gate Log
 

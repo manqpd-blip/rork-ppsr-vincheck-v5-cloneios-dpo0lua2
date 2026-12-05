@@ -68,10 +68,16 @@ nonisolated enum PayAdvantageStore {
     /// they are shown ends up with something that actually resolves.
     static let customerCodeExample = PayAdvantageTestCards.customerCode
 
-    /// Sandbox test credentials supplied by the owner. Prefill only.
+    /// Debug-only sandbox fixtures. Never compiled into Release / TestFlight builds.
+    #if DEBUG
     static let prefilledAlias = "Testing0"
     static let prefilledUsername = "test_74054842097843918b8cf6e31256051e"
     static let prefilledPassword = "e24696d5cc5d48f182017d17114f803f"
+    #else
+    static let prefilledAlias = ""
+    static let prefilledUsername = ""
+    static let prefilledPassword = ""
+    #endif
 
     /// The address as a person reads it: just the host, no scheme, no version.
     ///
@@ -96,11 +102,19 @@ nonisolated enum PayAdvantageStore {
 
     // MARK: - Keychain login
 
-    static var alias: String { load(account: "alias") ?? prefilledAlias }
+    static var alias: String { load(account: "alias") ?? debugPrefill(prefilledAlias) }
 
-    static var username: String { load(account: "username") ?? prefilledUsername }
+    static var username: String { load(account: "username") ?? debugPrefill(prefilledUsername) }
 
-    static var password: String { load(account: "password") ?? prefilledPassword }
+    static var password: String { load(account: "password") ?? debugPrefill(prefilledPassword) }
+
+    private static func debugPrefill(_ value: String) -> String {
+        #if DEBUG
+        value
+        #else
+        ""
+        #endif
+    }
 
     static var credentials: PayAdvantageCredentials {
         PayAdvantageCredentials(alias: alias, username: username, password: password)
@@ -184,7 +198,7 @@ nonisolated enum PayAdvantageStore {
 
         var insert = query
         insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        insert[kSecAttrAccessible as String] = KeychainAccessibility.standard
         return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
     }
 

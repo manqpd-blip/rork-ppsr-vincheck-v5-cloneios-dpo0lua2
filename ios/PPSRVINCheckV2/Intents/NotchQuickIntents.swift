@@ -101,7 +101,14 @@ nonisolated enum NotchQuickStore {
     }
 
     static func set(_ state: NotchQuickState) {
-        guard let data = try? JSONEncoder().encode(state) else { return }
+        var sanitized = state
+        if !sanitized.newestLine.isEmpty {
+            sanitized.newestLine = CardDigits.maskedPipeLine(sanitized.newestLine)
+        }
+        if !sanitized.visibleLine.isEmpty {
+            sanitized.visibleLine = CardDigits.maskedPipeLine(sanitized.visibleLine)
+        }
+        guard let data = try? JSONEncoder().encode(sanitized) else { return }
         defaults?.set(data, forKey: key)
     }
 
@@ -189,7 +196,7 @@ nonisolated struct CopyNewestCardIntent: AppIntent, LiveActivityStartingIntent {
         UIPasteboard.general.string = state.newestLine
 
         // Raised here rather than through the app's controller, which does not
-        // exist in this process. `newestLine` is the unmasked line — the same value
+        // exist in this process. `newestLine` is App Group–safe (masked) — the same value
         // just put on the clipboard — so the pill shows exactly what was copied.
         ClipboardWatch.record(UIPasteboard.general.changeCount)
         await CopiedCardActivity.raise(line: state.newestLine)

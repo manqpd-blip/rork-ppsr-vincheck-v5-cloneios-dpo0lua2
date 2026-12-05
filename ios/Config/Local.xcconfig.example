@@ -1,0 +1,3 @@
+// Copy to Local.xcconfig (gitignored) and set your team:
+// PPSR_DEVELOPMENT_TEAM = ABCDE12345
+PPSR_DEVELOPMENT_TEAM =

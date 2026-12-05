@@ -425,8 +425,15 @@ final class SpreadsheetImportViewModel {
                 work.cancel()
             }
 
-            guard !Task.isCancelled, !result.wasCancelled else { return }
-            self?.finishPreview(result)
+            await MainActor.run {
+                guard let self else { return }
+                if Task.isCancelled || result.wasCancelled {
+                    self.isProcessing = false
+                    self.progressNote = ""
+                    return
+                }
+                self.finishPreview(result)
+            }
         }
         previewTask = task
         await task.value

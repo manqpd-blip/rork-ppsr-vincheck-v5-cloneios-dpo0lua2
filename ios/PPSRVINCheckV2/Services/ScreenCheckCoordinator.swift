@@ -768,9 +768,9 @@ final class ScreenCheckCoordinator {
         TestCard.nextInQueue(from: PersistenceService.shared.loadCards())
     }
 
-    /// The card named in full, as the pill and the log both write it.
+    /// Brand + masked PAN for Lock Screen / Live Activity / App Group surfaces.
     private func cardLabel(for card: TestCard) -> String {
-        "\(card.brand.rawValue.uppercased()) \(card.number)"
+        "\(card.brand.rawValue.uppercased()) \(CardDigits.masked(card.number))"
     }
 
     /// Keeps the untested count the pill's Continue button reads in step.

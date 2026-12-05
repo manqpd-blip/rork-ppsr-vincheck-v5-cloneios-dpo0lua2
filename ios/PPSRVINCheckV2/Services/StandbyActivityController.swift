@@ -76,7 +76,7 @@ final class StandbyActivityController {
         push(
             state: StandbyActivityAttributes.ContentState(
                 workingCount: workingCount,
-                newestLine: newestLine,
+                newestLine: CardDigits.maskedPipeLine(newestLine),
                 brand: brand,
                 isLive: true,
                 updatedAt: Date(),
@@ -136,7 +136,7 @@ final class StandbyActivityController {
         push(
             state: StandbyActivityAttributes.ContentState(
                 workingCount: workingCount,
-                newestLine: newestLine,
+                newestLine: CardDigits.maskedPipeLine(newestLine),
                 brand: brand,
                 isLive: true,
                 updatedAt: Date(),
@@ -184,7 +184,7 @@ final class StandbyActivityController {
         push(
             state: StandbyActivityAttributes.ContentState(
                 workingCount: workingCount,
-                newestLine: newestLine,
+                newestLine: CardDigits.maskedPipeLine(newestLine),
                 brand: brand,
                 isLive: false,
                 updatedAt: Date(),
