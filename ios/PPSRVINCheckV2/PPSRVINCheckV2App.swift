@@ -60,6 +60,7 @@ struct RootGateView: View {
             #endif
         }
         .onAppear {
+            Config.assertSecretsEmptyInSource()
             LaunchDiaryStore.note(.windowVisible)
             CrashRecorder.note("showing the first screen")
         }

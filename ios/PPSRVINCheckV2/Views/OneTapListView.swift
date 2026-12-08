@@ -146,7 +146,7 @@ struct OneTapListView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { card in
-            Text("\(card.brand.rawValue) \(card.displayNumber) passed its check and is removed from the app along with its test history. Export it first if you want to keep the line.")
+            Text("\(card.brand.rawValue) \(card.displayNumber) moves to Removed and can be restored. Test history stays with it.")
         }
         .sensoryFeedback(.success, trigger: model.copyCount)
         .sensoryFeedback(.selection, trigger: model.filter)

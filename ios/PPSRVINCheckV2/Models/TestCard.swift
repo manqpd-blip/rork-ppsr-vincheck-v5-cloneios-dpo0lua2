@@ -715,7 +715,11 @@ final class TestCard: Identifiable {
     func settleVerification(passed: Bool) {
         guard needsPayWayVerify else { return }
         let registerSource: CardLedgerSource = verifyFailedRegister == .boatFacts ? .boatFacts : .ppsr
-        needsPayWayVerify = false
+        // Product rule: both pass and fail clear Verify membership when
+        // `VerifyPolicy.failClearsMembership` is true (the locked default).
+        if passed || VerifyPolicy.failClearsMembership {
+            needsPayWayVerify = false
+        }
         retestMark = nil
         if passed {
             status = .working

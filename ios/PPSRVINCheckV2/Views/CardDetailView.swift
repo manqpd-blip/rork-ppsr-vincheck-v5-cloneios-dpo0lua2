@@ -120,7 +120,7 @@ struct CardDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It passed a check and is removed from the app along with its test history. Export it first if you want to keep the line.")
+            Text("It moves to Removed and can be restored. Test history stays with it. Export first if you want a portable copy of the line.")
         }
     }
 

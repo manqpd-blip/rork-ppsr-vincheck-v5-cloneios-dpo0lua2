@@ -137,8 +137,10 @@ nonisolated enum AUHIN {
         let month = characters[10]
         guard let monthName = monthMonths[month] else { return nil }
 
-        let productionYear = Int(String(characters[11]))!
-        let modelYear = Int(String(characters[12...13]))!
+        guard let productionYear = Int(String(characters[11])),
+              let modelYear = Int(String(characters[12...13])) else {
+            return nil
+        }
 
         return "MIC \(mic), serial \(serial), built \(monthName) (year digit \(productionYear)), model year 20\(modelYear)"
     }
@@ -192,11 +194,13 @@ nonisolated enum AUHIN {
     /// on a transom, so the standard leaves them out.
     private static let serialCharacters: Set<Character> = {
         var set: Set<Character> = []
-        for scalar in UnicodeScalar("0").value...UnicodeScalar("9").value {
-            set.insert(Character(UnicodeScalar(scalar)!))
+        for value in UnicodeScalar("0").value...UnicodeScalar("9").value {
+            guard let scalar = UnicodeScalar(value) else { continue }
+            set.insert(Character(scalar))
         }
-        for scalar in UnicodeScalar("A").value...UnicodeScalar("Z").value {
-            let letter = Character(UnicodeScalar(scalar)!)
+        for value in UnicodeScalar("A").value...UnicodeScalar("Z").value {
+            guard let scalar = UnicodeScalar(value) else { continue }
+            let letter = Character(scalar)
             if !"IOQ".contains(letter) { set.insert(letter) }
         }
         return set
@@ -210,24 +214,37 @@ nonisolated enum AUHIN {
     ]
 
     private static let letters: [Character] = {
-        (UnicodeScalar("A").value...UnicodeScalar("Z").value).map { Character(UnicodeScalar($0)!) }
+        (UnicodeScalar("A").value...UnicodeScalar("Z").value).compactMap { value in
+            UnicodeScalar(value).map(Character.init)
+        }
     }()
+
+    private static let monthLetters: [Character] = Array("ABCDEFGHIJKL")
 
     // MARK: - Generation
 
     /// A randomly generated, format-valid Manufacturer HIN, hyphenated for display.
     static func randomManufacturer() -> String {
-        let mic = String((0..<3).map { _ in letters.randomElement()! })
-        let serial = String((0..<5).map { _ in serialCharacters.randomElement()! })
-        let month = letters[0..<12].randomElement()!
+        guard let micA = letters.randomElement(),
+              let micB = letters.randomElement(),
+              let micC = letters.randomElement(),
+              let month = monthLetters.randomElement() else {
+            return "AU-AAA00000A000"
+        }
+        let serialChars = Array(serialCharacters)
+        let serial = String((0..<5).compactMap { _ in serialChars.randomElement() })
+        guard serial.count == 5 else { return "AU-AAA00000A000" }
         let productionYear = String(Int.random(in: 0...9))
         let modelYear = String(format: "%02d", Int.random(in: 0...99))
-        return "AU-\(mic)\(serial)\(month)\(productionYear)\(modelYear)"
+        return "AU-\(micA)\(micB)\(micC)\(serial)\(month)\(productionYear)\(modelYear)"
     }
 
     /// A randomly generated, format-valid BoatCode Agent HIN, hyphenated for display.
     static func randomAgent() -> String {
-        let authority = "WW" + String(letters.randomElement()!)
+        guard let authorityLetter = letters.randomElement() else {
+            return "AU-WWA000000AA0"
+        }
+        let authority = "WW" + String(authorityLetter)
         // Either shape is valid; pick between them the way the register itself
         // does not care which.
         let serial: String
@@ -239,9 +256,9 @@ nonisolated enum AUHIN {
             serial = String(format: "%05d", Int.random(in: 0...99_999))
             year = String(format: "%02d", Int.random(in: 0...99))
         }
-        let agent = String((0..<2).map { _ in
-            [Character](serialCharacters).randomElement()!
-        }).uppercased()
+        let serialChars = Array(serialCharacters)
+        let agent = String((0..<2).compactMap { _ in serialChars.randomElement() }).uppercased()
+        guard agent.count == 2 else { return "AU-WWA000000AA0" }
         return "AU-\(authority)\(serial)\(agent)\(year)"
     }
 

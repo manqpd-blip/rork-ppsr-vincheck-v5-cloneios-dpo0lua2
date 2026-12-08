@@ -122,10 +122,14 @@ struct CopiedCardActions: View {
             }
             .buttonStyle(.plain)
 
+            // Widget extension cannot run ScreenCheckCoordinator — hide the
+            // affordance rather than showing a no-op Retest button (ID-045).
+            #if !WIDGET_EXTENSION
             Button(intent: RetestCopiedCardIntent()) {
                 actionLabel("Retest", icon: "arrow.clockwise")
             }
             .buttonStyle(.plain)
+            #endif
 
             Spacer(minLength: 0)
 
@@ -163,6 +167,7 @@ struct TerminalCopiedCardActions: View {
             }
             .buttonStyle(.plain)
 
+            #if !WIDGET_EXTENSION
             Button(intent: RetestCopiedCardIntent()) {
                 TerminalText(value: "[ RETEST ]", size: 13, tint: ink, tracking: 1.2)
                     .padding(.horizontal, 6)
@@ -170,6 +175,7 @@ struct TerminalCopiedCardActions: View {
                     .overlay(Rectangle().stroke(ink.opacity(0.55), lineWidth: 1))
             }
             .buttonStyle(.plain)
+            #endif
 
             Spacer(minLength: 0)
 
@@ -191,10 +197,12 @@ struct VitalsCopiedCardActions: View {
             }
             .buttonStyle(.plain)
 
+            #if !WIDGET_EXTENSION
             Button(intent: RetestCopiedCardIntent()) {
                 bezel("RETEST", icon: "arrow.clockwise", fill: tint.opacity(0.22), ink: tint)
             }
             .buttonStyle(.plain)
+            #endif
 
             Spacer(minLength: 0)
 
@@ -344,6 +352,7 @@ struct DeparturesCopiedCardActions: View {
             }
             .buttonStyle(.plain)
 
+            #if !WIDGET_EXTENSION
             Button(intent: RetestCopiedCardIntent()) {
                 DeparturesKey(
                     title: "retest",
@@ -354,6 +363,7 @@ struct DeparturesCopiedCardActions: View {
                 )
             }
             .buttonStyle(.plain)
+            #endif
 
             Spacer(minLength: 0)
 

@@ -260,6 +260,8 @@ struct SavedCardsView: View {
                 editMode = .inactive
             }
             Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removed cards are recoverable from Settings → Removed Cards. Test history stays with each card.")
         }
         // Every check costs a paid search, so a mis-tapped selection of three hundred
         // cards asks first rather than spending the money and telling you afterwards.

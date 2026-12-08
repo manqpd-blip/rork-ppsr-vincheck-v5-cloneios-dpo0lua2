@@ -127,7 +127,7 @@ final class CardLedger {
         // not been updated fails loudly in one place instead of silently
         // writing a zero-dollar bank opinion into the record that governs imports.
         // Both paid registers (PPSR and BoatFacts) are authoritative.
-        guard source == .ppsr || source == .boatFacts else { return nil }
+        guard StatusPolicy.isAuthoritativeRegister(source) else { return nil }
         let key = CardDigits.plain(number)
         // A row with no number cannot be looked up again, so it is not a record —
         // it is a leak of a slot that will never match anything.

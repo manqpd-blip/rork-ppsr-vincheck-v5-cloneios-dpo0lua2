@@ -129,14 +129,14 @@ struct CardFilterBar: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: "square.and.arrow.up")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.caption.weight(.bold))
                     .offset(y: -0.5)
                 Text("Export · \(count)")
                     .font(.system(.caption, design: .rounded, weight: .bold))
                     .lineLimit(1)
                     .contentTransition(.numericText())
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .rotationEffect(.degrees(isExportOpen ? 180 : 0))
             }
             .foregroundStyle(.green)
@@ -176,12 +176,12 @@ struct CardFilterBar: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: facet.icon)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.caption.weight(.bold))
                 Text(chipTitle(facet, chosen: chosen))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .opacity(0.6)
             }
             .foregroundStyle(tint)
@@ -256,7 +256,7 @@ struct CardFilterBar: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: filter.includesDead ? "eye.fill" : "eye.slash")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.caption2.weight(.bold))
                 Text("Failed")
                     .font(.caption.weight(.semibold))
             }

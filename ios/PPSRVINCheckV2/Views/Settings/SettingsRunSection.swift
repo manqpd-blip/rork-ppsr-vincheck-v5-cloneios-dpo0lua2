@@ -74,6 +74,7 @@ struct SettingsRunSection: View {
                 Text(vm.screenReaderPolicy.allowsCloudTier
                      ? "Three steps run on the phone first and settle almost everything. Only a screen none of them can read is sent away, and the pill says so when it happens."
                      : "Off. A screen the phone cannot read on its own is reported as no card found rather than sent anywhere. Nothing about your screen leaves the phone under any circumstances.")
+                Text("Screenshots stay on-device by default. Cloud Reader is the only path that can send a hard screen away, and it is off unless you turn it on.")
                 Text(vm.screenReaderPolicy.confirmsRepairedNumber
                      ? "When a number only adds up after correcting a digit, the other readings already gathered are checked for one that adds up on its own. If nothing confirms it, you are told the read is doubtful instead of a search being spent on a guess."
                      : "Off. A corrected digit goes straight to a paid search on the strength of the correction alone.")

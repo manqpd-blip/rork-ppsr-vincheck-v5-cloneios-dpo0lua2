@@ -156,7 +156,7 @@ struct WorkingCardsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("They are removed from the app entirely, along with their test history.")
+            Text("Removed cards are recoverable from Settings → Removed Cards. Test history stays with each card.")
         }
         // A working card is one that passed — deleting it throws away a paid
         // result and a line the user can copy, so it always asks first.
@@ -173,7 +173,7 @@ struct WorkingCardsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { card in
-            Text("\(card.brand.rawValue) \(card.displayNumber) passed its check and is removed from the app along with its test history. Export it first if you want to keep the line.")
+            Text("\(card.brand.rawValue) \(card.displayNumber) moves to Removed and can be restored. Test history stays with it.")
         }
         .fileExporter(
             isPresented: $showTxtExporter,

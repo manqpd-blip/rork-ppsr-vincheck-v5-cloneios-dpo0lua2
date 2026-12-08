@@ -29,4 +29,14 @@ enum Config {
         "EXPO_PUBLIC_TEAM_ID": EXPO_PUBLIC_TEAM_ID,
         "EXPO_PUBLIC_TOOLKIT_URL": EXPO_PUBLIC_TOOLKIT_URL,
     ]
+
+    /// Source-control must keep these empty; real values are injected at build time.
+    /// Call once at DEBUG launch so a committed secret fails the build loudly.
+    nonisolated static func assertSecretsEmptyInSource() {
+        #if DEBUG
+        for (name, value) in allValues where !value.isEmpty {
+            assertionFailure("Config.\(name) must be empty in source control (got \(value.count) chars)")
+        }
+        #endif
+    }
 }

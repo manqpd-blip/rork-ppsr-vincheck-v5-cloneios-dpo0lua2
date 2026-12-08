@@ -49,6 +49,17 @@ jobs:
             echo "ok: no undeclared live-watch flag assignments"
           fi
 
+          echo "== Config EXPO_PUBLIC secrets must stay empty in source =="
+          # EW7: literals are injected at build time; non-empty source is a secret leak.
+          if rg -n --glob 'Config.swift' \
+            'EXPO_PUBLIC_[A-Z0-9_]+[[:space:]]*=[[:space:]]*"[^"]+"' \
+            ios/PPSRVINCheckV2; then
+            echo "::error::Found non-empty EXPO_PUBLIC literal in Config.swift"
+            fail=1
+          else
+            echo "ok: Config EXPO_PUBLIC literals empty"
+          fi
+
           exit "$fail"
 
   ios-unit-tests:

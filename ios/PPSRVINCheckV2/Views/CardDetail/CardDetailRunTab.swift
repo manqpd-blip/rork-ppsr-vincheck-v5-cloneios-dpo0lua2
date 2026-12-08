@@ -175,7 +175,7 @@ struct CardDetailRunTab: View {
                     dismiss()
                 }
             } label: {
-                Label("Delete permanently", systemImage: "trash")
+                Label("Move to Removed", systemImage: "trash")
             }
 
             statsRow
