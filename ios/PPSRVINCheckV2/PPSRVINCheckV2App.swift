@@ -44,6 +44,7 @@ struct RootGateView: View {
         Group {
             if shouldShowMainApp {
                 ContentView()
+                    .environment(AppContainer.shared)
             } else {
                 PPSRGatekeeperView()
             }
@@ -66,13 +67,15 @@ struct RootGateView: View {
             guard !isScreenshotScenario else { return }
             // First frame is already committed by the time this runs, so a slow
             // Encrypted DNS bind can no longer freeze launch.
-            NetworkController.shared.startAfterFirstFrame()
+            AppContainer.shared.network.startAfterFirstFrame()
             // Compiling the blocker lists takes a moment, so it happens here
             // rather than inside the first report's budget.
             TrackingProtectionRuleStore.shared.startCompiling()
         }
         // Runs on launch and again on every change, which covers both directions:
         // locking takes the surfaces down, unlocking brings them back.
+        // On lock, replace automation AFTER wiping surfaces so the next unlock
+        // builds ContentView against a fresh empty graph (not cards left in RAM).
         .task(id: isUnlocked) {
             guard !isScreenshotScenario else { return }
             if isUnlocked {
@@ -83,6 +86,7 @@ struct RootGateView: View {
                 // sit on the Lock Screen reporting card counts while the app in
                 // front of it pretends to be a vehicle register.
                 await AppLockService.silenceEverySurface()
+                AppContainer.shared.replaceAutomation()
             }
         }
     }

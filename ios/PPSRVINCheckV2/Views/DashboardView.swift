@@ -24,9 +24,11 @@ import UIKit
 /// saturated element on screen at a time — whichever one is asking for a decision.
 struct DashboardView: View {
     @Bindable var vm: AutomationViewModel
-    @State private var network = NetworkController.shared
+    @Environment(AppContainer.self) private var container
 
     @Environment(\.scenePhase) private var scenePhase
+
+    private var network: NetworkController { container.network }
 
     /// Presents the activity log from the micro terminal badge.
     @State private var showActivityLog: Bool = false

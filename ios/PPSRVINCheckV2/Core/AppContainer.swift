@@ -47,11 +47,40 @@ final class AppContainer {
         self.copiedCardActivity = copiedCardActivity
         self.cardLedger = cardLedger
         self.moneyLedger = moneyLedger
-        self.automation = automation ?? AutomationViewModel()
+        self.automation = automation ?? AutomationViewModel(
+            persistence: persistence,
+            network: network,
+            notifications: notifications,
+            emailRotation: emailRotation,
+            diagnostics: diagnostics,
+            backgroundActivity: backgroundActivity,
+            runActivity: runActivity,
+            standbyActivity: standbyActivity,
+            copiedCardActivity: copiedCardActivity
+        )
     }
 
-    /// Test / preview seam: replace the automation coordinator without rebuilding the graph.
-    func replaceAutomation(_ value: AutomationViewModel) {
-        automation = value
+    /// Builds a fresh automation graph wired to this container's services.
+    func makeAutomation() -> AutomationViewModel {
+        AutomationViewModel(
+            persistence: persistence,
+            network: network,
+            notifications: notifications,
+            emailRotation: emailRotation,
+            diagnostics: diagnostics,
+            backgroundActivity: backgroundActivity,
+            runActivity: runActivity,
+            standbyActivity: standbyActivity,
+            copiedCardActivity: copiedCardActivity
+        )
+    }
+
+    /// Test / lock seam: replace the automation coordinator without rebuilding the graph.
+    ///
+    /// Pass `nil` (or call with no argument) to install a fresh empty instance —
+    /// used when locking so ContentView's next unlock does not reuse card state
+    /// left in memory behind the cover.
+    func replaceAutomation(_ value: AutomationViewModel? = nil) {
+        automation = value ?? makeAutomation()
     }
 }

@@ -10,9 +10,11 @@ import Foundation
 /// cover screen guarding the front door while the widget carries on announcing the
 /// working card count to anyone who glances at the phone.
 ///
-/// This is a cover, not a lock. Nothing is encrypted and no data is moved; the
-/// saved cards sit on the device exactly as they did before. It hides the app from
-/// someone who picks the phone up and opens it, and that is the whole claim.
+/// The App Group bool is a UX flag only: it decides which root view SwiftUI shows.
+/// Real unlock authority is LocalAuthentication (`BiometricUnlock`) — biometrics
+/// when available, otherwise the device passcode. Nothing is encrypted by this
+/// flag alone; locking still silences surfaces and replaces the in-memory
+/// automation graph so a cover cannot leave card state sitting in RAM.
 nonisolated enum AppLockState {
     /// Exposed so `@AppStorage` can bind to the very same key. A view that watched
     /// its own private copy would not redraw when an intent changed this.
@@ -41,14 +43,19 @@ nonisolated enum AppLockState {
         store?.set(unlocked, forKey: storageKey)
     }
 
-    /// The word that opens the app.
+    #if DEBUG
+    /// DEBUG-only phrase fallback for simulator / engineering unlock.
+    ///
+    /// Production unlock goes through `BiometricUnlock`; this never ships as
+    /// authority outside DEBUG builds.
     private static let phrase = "sitch"
 
-    /// True when what was typed is the unlock word rather than a VIN.
+    /// True when what was typed is the DEBUG unlock word rather than a VIN.
     ///
     /// Trims and lowercases here so no caller has to remember to; the word works
     /// in any mix of upper and lower case.
     static func matches(_ input: String) -> Bool {
         input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == phrase
     }
+    #endif
 }

@@ -38,8 +38,10 @@ nonisolated private struct SettingsSnapshot: Equatable, Sendable {
 }
 
 struct ContentView: View {
-    /// Same instance as `AppContainer.shared.automation` — DI root owns the graph.
-    @State private var vm = AppContainer.shared.automation
+    /// Injected from `RootGateView` via `.environment(AppContainer.shared)`.
+    @Environment(AppContainer.self) private var container
+    /// Automation graph owned by the container — refreshed on unlock after lock.
+    private var vm: AutomationViewModel { container.automation }
     @State private var selectedTab: AppTab
     @State private var isDropTargeted: Bool = false
     /// Held rather than read through the singleton at the point of use, so the
@@ -98,6 +100,7 @@ struct ContentView: View {
     }
 
     var body: some View {
+        @Bindable var vm = container.automation
         chrome
             .modifier(RootCovers(vm: vm, selectedTab: $selectedTab, handoff: handoff))
             .exitCountryWarning(vm: vm)
@@ -239,7 +242,7 @@ struct ContentView: View {
     private func handleBecameActive() {
         guard !isScreenshotScenario else { return }
         vm.handleReturningToForeground()
-        NetworkController.shared.handleBecameActive()
+        container.network.handleBecameActive()
         openPendingDestination()
         // The usual reason to leave this app is to go and change the VPN, so
         // coming back is exactly when the exit is worth asking about again.
@@ -247,7 +250,7 @@ struct ContentView: View {
         // Coming back from the Mullvad app is the moment the gate is asked
         // again: the user may have just connected, and the chip should say so
         // without a manual Recheck.
-        Task { await NetworkController.shared.refreshGate() }
+        Task { await container.network.refreshGate() }
         // A copied card cannot be trusted after a spell away: its five-minute
         // timer does not run on schedule while the app is suspended, and the
         // user may have copied something else in another app entirely.
@@ -438,8 +441,7 @@ private struct RootCovers: ViewModifier {
             }
             .alert("Route Is Blocked", isPresented: $vm.showNetworkBlockAlert) {
                 Button("Open Connection") {
-                    vm.presentationRouter.open(.connection)
-                    vm.showConnectionSheet = true
+                    vm.present(.connection)
                 }
                 Button("Not Now", role: .cancel) {}
             } message: {

@@ -161,6 +161,10 @@ nonisolated struct RunTallyPresentation: Sendable, Equatable {
 final class AutomationViewModel {
     /// Exclusive modal router — sheets that used to fight each other.
     let presentationRouter = PresentationRouter()
+    /// Money result-sheet / live-watch flags extracted toward a coordinator.
+    let moneyCoordinator = MoneyCoordinator()
+    /// Run lifecycle shell kept in sync where start/stop is obvious.
+    let runCoordinator = RunCoordinator()
     /// Network fallback surfaced as first-class UI state.
     let networkSession = NetworkSessionCoordinator()
     /// Extracted settings shell (migration façade; VM still owns live toggles).
@@ -1188,18 +1192,19 @@ final class AutomationViewModel {
     /// Re-runs the route check, e.g. when the app returns to the foreground
     /// after a trip to the Mullvad app.
     func refreshNetworkGate() async {
-        await NetworkController.shared.refreshGate()
+        await network.refreshGate()
     }
 
     private let engine = AutomationEngine()
-    private let persistence = PersistenceService.shared
-    private let notifications = NotificationService.shared
-    private let emailRotation = EmailRotationService.shared
-    private let diagnostics = ConnectionDiagnosticService.shared
-    private let backgroundActivity = BackgroundActivityService.shared
-    private let runActivity = RunActivityController.shared
-    private let standbyActivity = StandbyActivityController.shared
-    private let copiedCardActivity = CopiedCardActivityController.shared
+    private let persistence: PersistenceService
+    private let network: NetworkController
+    private let notifications: NotificationService
+    private let emailRotation: EmailRotationService
+    private let diagnostics: ConnectionDiagnosticService
+    private let backgroundActivity: BackgroundActivityService
+    private let runActivity: RunActivityController
+    private let standbyActivity: StandbyActivityController
+    private let copiedCardActivity: CopiedCardActivityController
 
     /// The one-tap list's own state, owned here so there is exactly one of it.
     ///
@@ -1318,7 +1323,27 @@ final class AutomationViewModel {
         return perCard * Double(batchTotal - batchCompleted)
     }
 
-    init() {
+    init(
+        persistence: PersistenceService = .shared,
+        network: NetworkController = .shared,
+        notifications: NotificationService = .shared,
+        emailRotation: EmailRotationService = .shared,
+        diagnostics: ConnectionDiagnosticService = .shared,
+        backgroundActivity: BackgroundActivityService = .shared,
+        runActivity: RunActivityController = .shared,
+        standbyActivity: StandbyActivityController = .shared,
+        copiedCardActivity: CopiedCardActivityController = .shared
+    ) {
+        self.persistence = persistence
+        self.network = network
+        self.notifications = notifications
+        self.emailRotation = emailRotation
+        self.diagnostics = diagnostics
+        self.backgroundActivity = backgroundActivity
+        self.runActivity = runActivity
+        self.standbyActivity = standbyActivity
+        self.copiedCardActivity = copiedCardActivity
+
         engine.onScreenshot = { [weak self] screenshot in
             self?.storeScreenshot(screenshot)
         }
@@ -2078,14 +2103,44 @@ final class AutomationViewModel {
     /// loses. The list is what the user just asked for, so the sheet gives way.
     func openOneTapList() {
         presentationRouter.dismissResults()
+        moneyCoordinator.dismissResults()
         showBatchResultSheet = false
         showTokenisationResultSheet = false
         showWayResultSheet = false
         wayLiveWatchMinimised = true
         boatFactsLiveWatchMinimised = true
+        moneyCoordinator.wayLiveWatchMinimised = true
         WayPersonHandoff.shared.cancel()
-        showOneTapList = true
-        presentationRouter.open(.oneTapList)
+        present(.oneTapList)
+    }
+
+    /// Sets the matching presentation flag and opens the exclusive router destination.
+    func present(_ destination: PresentationRouter.Destination) {
+        switch destination {
+        case .oneTapList:
+            showOneTapList = true
+        case .queue:
+            showQueue = true
+        case .connection:
+            showConnectionSheet = true
+        case .batchResult:
+            showBatchResultSheet = true
+            moneyCoordinator.showBatchResult = true
+        case .tokenisationResult:
+            showTokenisationResultSheet = true
+            moneyCoordinator.showTokenisationResult = true
+        case .wayResult:
+            showWayResultSheet = true
+            moneyCoordinator.showWayResult = true
+        case .boatFactsLiveWatch:
+            boatFactsLiveWatchMinimised = false
+        case .wayLiveWatch:
+            wayLiveWatchMinimised = false
+            moneyCoordinator.wayLiveWatchMinimised = false
+        case .wayPersonHandoff, .droppedImport:
+            break
+        }
+        presentationRouter.open(destination)
     }
 
     /// Brings a raised pill up to date, and lowers it once nothing is left to copy.
@@ -2303,7 +2358,7 @@ final class AutomationViewModel {
             }
             self.isStartingRun = true
             do {
-                let stamp = try await NetworkController.shared.authorizeTraffic()
+                let stamp = try await network.authorizeTraffic()
                 if !stamp.isPreferred {
                     self.log(
                         "Starting on the phone's own network — \(stamp.mode.displayName) is being re-established, and results will be tagged until it is",
@@ -2612,7 +2667,7 @@ final class AutomationViewModel {
         // the live route rather than refusing, so the test tells you what the app
         // would actually do right now instead of what it would prefer to do.
         do {
-            let stamp = try await NetworkController.shared.authorizeTraffic()
+            let stamp = try await network.authorizeTraffic()
             syncNetworkSessionFromController()
             if !stamp.isPreferred {
                 log("Testing over the phone's own network — \(stamp.mode.displayName) is not available right now", level: .warning)
@@ -3875,6 +3930,7 @@ final class AutomationViewModel {
         isPaused = false
         isStopping = false
         isRunning = true
+        runCoordinator.noteStarted()
         isTokenisationRun = true
         tokenTally = TokenisationRunner.Tally()
         tokenisationRunRecords = []
@@ -3944,6 +4000,7 @@ final class AutomationViewModel {
         )
 
         isRunning = false
+        runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
         isPaused = false
         isStopping = false
         isTokenisationRun = false
@@ -3958,7 +4015,7 @@ final class AutomationViewModel {
         log("Tokenisation complete: \(summaryText)", level: stoppedEarly ? .warning : .success)
         pulse(.runFinished)
         passStreak = 0
-        showTokenisationResultSheet = true
+        present(.tokenisationResult)
         notifications.sendTokenisationComplete(
             stored: tally.stored,
             declined: tally.declined,
@@ -4003,12 +4060,13 @@ final class AutomationViewModel {
         isPaused = false
         isStopping = false
         isRunning = true
+        runCoordinator.noteStarted()
         isWayRun = true
         wayTally = PayWayRunner.Tally()
         wayRunRecords = []
         wayPhase = ""
         isWayLivePageReady = false
-        wayLiveWatchMinimised = false
+        present(.wayLiveWatch)
         batchTotal = cardsToTest.count
         batchStartedAt = Date()
         backgroundActivity.setKeepScreenAwake(true)
@@ -4117,6 +4175,7 @@ final class AutomationViewModel {
         let settledVerifyCount = settleVerifyOutcomes(records: wayRunRecords)
 
         isRunning = false
+        runCoordinator.noteStopped()
         isPaused = false
         isStopping = false
         isWayRun = false
@@ -4124,6 +4183,7 @@ final class AutomationViewModel {
         // The live watch lives and dies with the run it is watching.
         isWayLivePageReady = false
         wayLiveWatchMinimised = false
+        moneyCoordinator.wayLiveWatchMinimised = false
         batchTask = nil
         backgroundActivity.endGracePeriod()
         backgroundActivity.setKeepScreenAwake(false)
@@ -4160,7 +4220,7 @@ final class AutomationViewModel {
         // has already said why in the log, and a sheet repeating it would be a
         // second dismissal for one piece of news.
         if lastWaySummary?.total ?? 0 > 0 || abortReason != nil {
-            showWayResultSheet = true
+            present(.wayResult)
         }
         persistCards()
 
@@ -4270,6 +4330,7 @@ final class AutomationViewModel {
         isStopping = false
         isCuttingOff = false
         isRunning = true
+        runCoordinator.noteStarted()
         isBoatFactsRun = true
         boatFactsTally = BoatFactsRunner.Tally()
         boatFactsRunRecords = []
@@ -4277,7 +4338,7 @@ final class AutomationViewModel {
         boatFactsTrace = []
         // The live watch lives and dies with the run it is watching.
         isBoatFactsLivePageReady = false
-        boatFactsLiveWatchMinimised = false
+        present(.boatFactsLiveWatch)
         boatFactsTestCheckCard = isProving ? cardsToTest.first : nil
         batchTotal = cardsToTest.count
         batchStartedAt = Date()
@@ -4376,6 +4437,7 @@ final class AutomationViewModel {
         let stoppedEarly = isStopping || Task.isCancelled || abortReason != nil
 
         isRunning = false
+        runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
         isPaused = false
         isStopping = false
         isCuttingOff = false
@@ -5328,8 +5390,9 @@ final class AutomationViewModel {
         if let resumedFrom {
             log("Resuming\(waveNote.isEmpty ? "" : " wave \(wave) of \(totalWaves)") — \(cardsToTest.count) card\(cardsToTest.count == 1 ? "" : "s") left of \(resumedFrom.total), \(resumedFrom.completed) already finished", level: .info)
         }
-        log("Starting batch test: \(cardsToTest.count) cards\(waveNote), max \(maxConcurrency) concurrent, budget \(Int(testTimeout))s per card, route \(NetworkController.shared.mode.displayName)")
+        log("Starting batch test: \(cardsToTest.count) cards\(waveNote), max \(maxConcurrency) concurrent, budget \(Int(testTimeout))s per card, route \(network.mode.displayName)")
         isRunning = true
+        runCoordinator.noteStarted()
         batchTally = BatchTally()
         lastDoubleCheckTally = nil
         batchTotal = cardsToTest.count
@@ -5565,6 +5628,7 @@ final class AutomationViewModel {
         recordInHistory(finished)
 
         isRunning = false
+        runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
         isPaused = false
         isStopping = false
         isCuttingOff = false
@@ -5600,7 +5664,7 @@ final class AutomationViewModel {
         pulse(hasParkedWork ? .waveCheckpoint : .runFinished)
         passStreak = 0
 
-        showBatchResultSheet = true
+        present(.batchResult)
         notifications.sendBatchComplete(working: tally.working, dead: tally.dead, requeued: tally.requeued)
         persistCards()
         publishRunSnapshot(tally: tally, stoppedEarly: stoppedEarly)
@@ -6206,7 +6270,6 @@ final class AutomationViewModel {
     /// Mirrors NetworkController fallback into the extracted coordinator so UI
     /// never claims SOCKS/DNS while bytes leave on Direct.
     func syncNetworkSessionFromController() {
-        let network = NetworkController.shared
         if network.isOnFallback {
             networkSession.noteFallback(reason: network.fallbackReason)
         } else {

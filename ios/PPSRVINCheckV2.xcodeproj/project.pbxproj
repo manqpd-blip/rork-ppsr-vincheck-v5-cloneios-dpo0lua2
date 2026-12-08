@@ -637,6 +637,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = "PPSR VINCheck v2";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Authenticate to open register access.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Pick a screenshot so the app can read the card number, expiry and security code.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -679,6 +680,7 @@
 				);
 				INFOPLIST_KEY_CFBundleDisplayName = "PPSR VINCheck v2";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Authenticate to open register access.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Pick a screenshot so the app can read the card number, expiry and security code.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

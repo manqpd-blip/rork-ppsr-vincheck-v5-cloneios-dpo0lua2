@@ -1,17 +1,20 @@
 import SwiftUI
 import Combine
 
-/// The screen the app opens on until the unlock word is typed.
+/// The screen the app opens on until device-owner authentication succeeds.
 ///
 /// Presents itself as an ordinary vehicle register lookup. The VIN validation is
 /// real — a wrong length or a forbidden letter is rejected the way the genuine
 /// article would reject it — because a cover that failed to behave like the thing
 /// it imitates would invite exactly the curiosity it exists to avoid.
 ///
+/// Real unlock is LocalAuthentication (biometrics / device passcode), prompted on
+/// appear and again from the primary Search control. The VIN field stays as the
+/// cover deception; a DEBUG phrase fallback exists only in DEBUG builds.
+///
 /// Everything here is built around one hard requirement: this field must always be
-/// fillable. It is the only door into the app, so it focuses itself on appear, it
-/// scrolls rather than hiding behind the keyboard, and if no system keyboard turns
-/// up it draws its own.
+/// fillable. It focuses itself on appear, scrolls rather than hiding behind the
+/// keyboard, and if no system keyboard turns up it draws its own.
 struct PPSRGatekeeperView: View {
     @State private var vinInput: String = ""
     @State private var response: SearchResponse = .idle
@@ -20,12 +23,16 @@ struct PPSRGatekeeperView: View {
     @State private var keyTick: Int = 0
     @State private var showsPad: Bool = false
     @State private var sawSystemKeyboard: Bool = false
+    @State private var isAuthenticating: Bool = false
     @FocusState private var isFieldFocused: Bool
 
     /// Bound to the shared flag rather than a local copy, so writing it here is
-    /// what swaps the root view over.
+    /// what swaps the root view over. The bool is UX only — biometric success
+    /// is what sets it.
     @AppStorage(AppLockState.storageKey, store: AppLockState.store)
     private var isUnlocked: Bool = false
+
+    private static let unlockReason = "Authenticate to open register access."
 
     /// Darker and richer than the system navy; reads as institutional rather than
     /// as an app trying to be friendly.
@@ -84,6 +91,8 @@ struct PPSRGatekeeperView: View {
             }
         }
         .task {
+            await attemptBiometricUnlock()
+            guard !isUnlocked else { return }
             await raiseKeyboardOrPad()
         }
         // The only reliable signal that a software keyboard exists on this device
@@ -259,6 +268,7 @@ struct PPSRGatekeeperView: View {
         // buttons: a cover screen that responded to touch differently from
         // everything else would be the one detail that felt wrong.
         .buttonStyle(PressableButtonStyle())
+        .disabled(isAuthenticating)
         .padding(.top, 16)
     }
 
@@ -320,13 +330,25 @@ struct PPSRGatekeeperView: View {
     }
 
     private func processInput() {
+        #if DEBUG
         if AppLockState.matches(vinInput) {
             isFieldFocused = false
             showsPad = false
             withAnimation { isUnlocked = true }
             return
         }
+        #endif
 
+        // Primary control also re-prompts device auth — cover VIN flow runs
+        // only when authentication does not open the app.
+        Task { @MainActor in
+            let unlocked = await attemptBiometricUnlock()
+            guard !unlocked else { return }
+            finishCoverSearch()
+        }
+    }
+
+    private func finishCoverSearch() {
         if isValidVIN(vinInput) {
             isFieldFocused = false
             withAnimation(.easeInOut) { response = .valid }
@@ -335,6 +357,21 @@ struct PPSRGatekeeperView: View {
             withAnimation(.easeInOut) { response = .invalid }
             errorTick += 1
         }
+    }
+
+    /// Prompts LocalAuthentication; on success flips the App Group UX flag.
+    @discardableResult
+    private func attemptBiometricUnlock() async -> Bool {
+        guard !isUnlocked, !isAuthenticating else { return isUnlocked }
+        isAuthenticating = true
+        defer { isAuthenticating = false }
+
+        let ok = await BiometricUnlock.authenticate(reason: Self.unlockReason)
+        guard ok else { return false }
+        isFieldFocused = false
+        showsPad = false
+        withAnimation { isUnlocked = true }
+        return true
     }
 
     /// Seventeen characters, and never I, O or Q — those three are excluded from
