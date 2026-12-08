@@ -153,6 +153,8 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
 
     private var webView: WKWebView?
     private var dataStore: WKWebsiteDataStore?
+    /// Route generation noted when traffic was authorized for this WebView.
+    private var configuredRouteGeneration: UInt64 = 0
 
     /// The identity this session presents.
     ///
@@ -304,6 +306,15 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
     private func loadAndWaitForForm() async -> Bool {
         guard let webView = await makeWebView() else { return false }
         phase("Opening PayWay")
+        // Authorize again immediately before load so a route flip between
+        // `makeWebView` and `load` cannot send CHD down the wrong path.
+        do {
+            _ = try await NetworkController.shared.authorizeTraffic()
+            configuredRouteGeneration = NetworkController.shared.routeGeneration
+        } catch {
+            note("Route blocked — \(error.localizedDescription)")
+            return false
+        }
         webView.load(URLRequest(url: Self.paymentPageURL))
         let loaded = await waitForDetailsForm()
         // Told only by sessions that carry a listener — the payment sessions
@@ -934,6 +945,15 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
     /// phone's own network.
     private func makeWebView() async -> WKWebView? {
         if let webView { return webView }
+        // Mirror PPSRWebSession: authorize before the WebView exists so the
+        // first load cannot race a route that has not been claimed yet.
+        do {
+            _ = try await NetworkController.shared.authorizeTraffic()
+            configuredRouteGeneration = NetworkController.shared.routeGeneration
+        } catch {
+            note("Route blocked — \(error.localizedDescription)")
+            return nil
+        }
         let config = WKWebViewConfiguration()
         let store = WKWebsiteDataStore.nonPersistent()
         store.proxyConfigurations = NetworkController.shared.webKitProxyConfigurations

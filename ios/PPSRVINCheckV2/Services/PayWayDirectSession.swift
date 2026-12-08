@@ -195,6 +195,14 @@ final class PayWayDirectSession {
 
     private var session: URLSession?
 
+    /// Generation of `NetworkController.routeGeneration` when `session` was built.
+    /// Compared on reuse so a fallback/heal/port rebind rebuilds before the next call.
+    private var configuredRouteGeneration: UInt64 = 0
+
+    /// Cookie jar shared across session rebuilds so a mid-payment route flip
+    /// keeps the handoff cookies instead of starting a blank ephemeral store.
+    private let cookieStorage = HTTPCookieStorage()
+
     /// The headers the session itself adds to every call, kept so a recorded
     /// exchange shows what actually went out rather than only what the request
     /// object carried.
@@ -1496,8 +1504,24 @@ final class PayWayDirectSession {
 
     /// The one session this attempt uses, carried by whatever route the app is
     /// set to and holding its cookies in memory only.
+    ///
+    /// Reused across REST steps until `NetworkController.routeGeneration`
+    /// changes (fallback / heal / port rebind). Then the session is rebuilt
+    /// with the same cookie jar so Confirm never rides a stale proxy port.
     private func routedSession() async throws -> URLSession {
-        if let session { return session }
+        if let session {
+            if bypassingRoute
+                || configuredRouteGeneration == NetworkController.shared.routeGeneration {
+                return session
+            }
+            // Route flipped under us — retire the pinned session and rebuild.
+            // Cookies stay in `cookieStorage`; in-flight tasks are cancelled
+            // the same way `tearDown` does (without clearing the jar).
+            self.session = nil
+            session.getAllTasks { tasks in
+                for task in tasks { task.cancel() }
+            }
+        }
 
         // The comparison pass is defined by not authorizing: asking the route
         // for permission and then ignoring it would be worse than not asking.
@@ -1515,6 +1539,7 @@ final class PayWayDirectSession {
         config.waitsForConnectivity = false
         config.httpShouldSetCookies = true
         config.httpCookieAcceptPolicy = .always
+        config.httpCookieStorage = cookieStorage
         // The same route every other session in the app takes. A payment must
         // never quietly use the phone's own network when the mode says
         // otherwise — which is exactly why the one place that does is named
@@ -1531,6 +1556,7 @@ final class PayWayDirectSession {
 
         let session = URLSession(configuration: config)
         self.session = session
+        configuredRouteGeneration = NetworkController.shared.routeGeneration
         return session
     }
 
@@ -1725,6 +1751,7 @@ final class PayWayDirectSession {
     func tearDown() {
         let retired = session
         session = nil
+        configuredRouteGeneration = 0
         retired?.getAllTasks { tasks in
             for task in tasks { task.cancel() }
         }

@@ -48,16 +48,8 @@ nonisolated enum ScreenCheckLastRunStore {
     }
 
     static func record(_ run: ScreenCheckLastRun) {
-        var sanitized = run
-        sanitized.cardLabel = Self.maskedCardLabel(run.cardLabel)
-        guard let data = try? JSONEncoder().encode(sanitized) else { return }
+        // Product decision: persist the full card label — no PAN masking.
+        guard let data = try? JSONEncoder().encode(run) else { return }
         defaults?.set(data, forKey: key)
-    }
-
-    /// Keeps brand words; masks any digit run that looks like a PAN.
-    private static func maskedCardLabel(_ label: String) -> String {
-        let digits = CardDigits.plain(label)
-        guard digits.count >= 12 else { return label }
-        return label.replacingOccurrences(of: digits, with: CardDigits.masked(digits))
     }
 }

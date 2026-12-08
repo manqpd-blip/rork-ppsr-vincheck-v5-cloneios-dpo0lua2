@@ -1210,6 +1210,10 @@ final class AutomationViewModel {
     /// this view model in return: the dependency runs one way only.
     let oneTapList = OneTapListModel()
     private var batchTask: Task<Void, Never>?
+    /// Lone single-card PPSR check; cancelled with the batch on Stop Now.
+    private var singleCardTask: Task<Void, Never>?
+    /// Claims a wave start before `authorizeTraffic`, so two taps cannot both trim the plan.
+    private var isStartingRun = false
     private var batchTally = BatchTally()
 
     /// Holds the notification observers for exactly as long as this view model.
@@ -2077,9 +2081,9 @@ final class AutomationViewModel {
         showBatchResultSheet = false
         showTokenisationResultSheet = false
         showWayResultSheet = false
-        showBoatFactsLiveWatch = false
-        showWayLiveWatch = false
-        showWayPersonHandoff = false
+        wayLiveWatchMinimised = true
+        boatFactsLiveWatchMinimised = true
+        WayPersonHandoff.shared.cancel()
         showOneTapList = true
         presentationRouter.open(.oneTapList)
     }
@@ -2291,6 +2295,13 @@ final class AutomationViewModel {
     private func runWave(from plan: BatchWavePlan) {
         Task { [weak self] in
             guard let self else { return }
+            // Claim before authorize so two overlapping starts cannot both wait on
+            // the route and then both trim `wavePlan`.
+            guard !self.isRunning, !self.isStartingRun else {
+                self.log("A run is already in progress", level: .warning)
+                return
+            }
+            self.isStartingRun = true
             do {
                 let stamp = try await NetworkController.shared.authorizeTraffic()
                 if !stamp.isPreferred {
@@ -2302,12 +2313,14 @@ final class AutomationViewModel {
             } catch {
                 // Only Strict reaches here. With it off, a degraded route reports a
                 // fallback rather than refusing, so a run is never lost to a wobble.
+                self.isStartingRun = false
                 self.networkBlockMessage = error.localizedDescription
                 self.showNetworkBlockAlert = true
                 self.log("Run blocked by Strict: \(error.localizedDescription)", level: .error)
                 return
             }
             self.runAuthorizedWave(from: plan)
+            self.isStartingRun = false
         }
     }
 
@@ -3443,7 +3456,7 @@ final class AutomationViewModel {
         check.batchPosition = checks.count + 1
         checks.insert(check, at: 0)
 
-        Task {
+        singleCardTask = Task {
             configureEngine()
             isRunning = true
             backgroundActivity.setKeepScreenAwake(true)
@@ -3460,6 +3473,9 @@ final class AutomationViewModel {
                 engine.tearDownLanes()
             }
 
+            // Stop Now cancels `singleCardTask`; the engine surfaces that as a
+            // cut-off outcome, which `handleOutcome` records so the card is not
+            // left stuck in `.testing`.
             handleOutcome(outcome, card: card, check: check, vin: vin)
             persistCards()
         }
@@ -5091,7 +5107,7 @@ final class AutomationViewModel {
         case .tokenised(let authorizationCode, let accountCode, let cvnResponse, let status):
             updated = record.updated(
                 outcome: .tokenised,
-                authorizationCode: authorizationCode,
+                authorizationCode: authorizationCode ?? record.authorizationCode,
                 accountCode: accountCode,
                 cvnResponse: cvnResponse,
                 status: status,
@@ -5109,7 +5125,7 @@ final class AutomationViewModel {
         case .declined(let reason, let failCode, let cvnResponse):
             updated = record.updated(
                 outcome: .declined,
-                authorizationCode: nil,
+                authorizationCode: record.authorizationCode,
                 accountCode: nil,
                 cvnResponse: cvnResponse,
                 status: nil,
@@ -5126,7 +5142,7 @@ final class AutomationViewModel {
         case .undetermined(let reason, _):
             updated = record.updated(
                 outcome: .undetermined,
-                authorizationCode: nil,
+                authorizationCode: record.authorizationCode,
                 accountCode: nil,
                 cvnResponse: nil,
                 status: nil,
@@ -5137,7 +5153,7 @@ final class AutomationViewModel {
         case .notAttempted(let reason):
             updated = record.updated(
                 outcome: .undetermined,
-                authorizationCode: nil,
+                authorizationCode: record.authorizationCode,
                 accountCode: nil,
                 cvnResponse: nil,
                 status: nil,
@@ -5150,7 +5166,7 @@ final class AutomationViewModel {
             // the card. The attempt stays unclear, exactly as it was.
             updated = record.updated(
                 outcome: .undetermined,
-                authorizationCode: nil,
+                authorizationCode: record.authorizationCode,
                 accountCode: nil,
                 cvnResponse: nil,
                 status: nil,
@@ -5740,6 +5756,7 @@ final class AutomationViewModel {
             boatFactsRunner.abortCurrentAttempt()
         }
         batchTask?.cancel()
+        singleCardTask?.cancel()
     }
 
     /// Runs the card again in whatever mode the app is currently in.

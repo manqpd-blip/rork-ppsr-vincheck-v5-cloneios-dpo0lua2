@@ -23,21 +23,21 @@ struct AppErrorAndVaultTests {
         #expect(opened == plain)
     }
 
-    @Test func cardDigitsMasking() {
-        let masked = CardDigits.masked("4242424242424242")
-        #expect(masked.hasSuffix("4242"))
-        #expect(!masked.contains("4242424242424242"))
+    @Test func cardDigitsShowFullNumber() {
+        let shown = CardDigits.masked("4242424242424242")
+        #expect(shown == "4242 4242 4242 4242")
         let pipe = CardDigits.maskedPipeLine("4242424242424242|12|30|123")
-        #expect(pipe.hasSuffix("•••"))
-        #expect(pipe.contains("4242"))
+        #expect(pipe.hasSuffix("123"))
+        #expect(pipe.hasPrefix("4242 4242 4242 4242"))
     }
 
-    @Test func payWayRedactionMasksPAN() {
+    @Test func payWayRedactionLeavesPANIntact() {
         let body = #"{"cardNumber":"4111111111111111","cvv":"123"}"#
         let redacted = PayWayRedaction.redactCardData(in: body)
-        #expect(!redacted.contains("4111111111111111"))
-        #expect(redacted.contains(PayWayRedaction.panPlaceholder))
-        #expect(redacted.contains(PayWayRedaction.cvvPlaceholder))
+        #expect(redacted.contains("4111111111111111"))
+        #expect(redacted.contains("123"))
+        #expect(!redacted.contains(PayWayRedaction.panPlaceholder))
+        #expect(!redacted.contains(PayWayRedaction.cvvPlaceholder))
     }
 
     @Test func screenReaderDefaultIsOnDevice() {

@@ -113,23 +113,17 @@ nonisolated enum PayWayFormField: String, Sendable, Codable, CaseIterable {
         return nil
     }
 
-    /// The value as it may be written down.
+    /// The value as it may be written down — full card details, no redaction.
     ///
-    /// A card number becomes its last four; the expiry and the security code
-    /// become nothing but the fact that they were filled. The amount, the
-    /// reference and the name are not secrets and are kept as they are.
+    /// Product decision: PAN, expiry and security code are shown in full on
+    /// every operator surface (troubleshoot, summaries, Lock Screen).
     func masked(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         switch self {
         case .cardNumber:
-            let digits = trimmed.filter(\.isNumber)
-            return digits.count >= 4 ? "•••• \(digits.suffix(4))" : "••••"
-        case .securityCode:
-            return "•••"
-        case .expiryMonth, .expiryYear:
-            return "••"
-        case .amount, .reference, .cardholderName:
+            return CardDigits.grouped(trimmed)
+        case .securityCode, .expiryMonth, .expiryYear, .amount, .reference, .cardholderName:
             return trimmed.count > 40 ? String(trimmed.prefix(40)) + "…" : trimmed
         }
     }
@@ -226,16 +220,9 @@ nonisolated enum PayWayPageText {
     ///
     /// A page's own complaint can quote the card number back at it, and
     /// nothing quoted may be written down whole.
+    /// Product decision: leave digit runs intact — no PAN masking in page text.
     static func maskingLongDigitRuns(_ text: String) -> String {
-        guard let regex = try? NSRegularExpression(pattern: "\\d{12,}") else { return text }
-        var result = text
-        let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed()
-        for match in matches {
-            guard let range = Range(match.range, in: result) else { continue }
-            let lastFour = String(result[range].suffix(4))
-            result.replaceSubrange(range, with: "•••• " + lastFour)
-        }
-        return result
+        text
     }
 
     /// The first capture group of a pattern, or nil.
@@ -637,9 +624,21 @@ nonisolated struct PayWayPageRead: Sendable, Codable, Equatable {
     /// The amount as a person reads it: "$100.00".
     var amountLabel: String? { facts.amount.map { "$\($0)" } }
 
+    /// Full card number from a filled field when present; otherwise the last four.
+    var reviewCardDisplay: String? {
+        if let field = fields.first(where: { $0.kind == .cardNumber && $0.isFilled }),
+           !field.maskedValue.isEmpty {
+            return field.maskedValue
+        }
+        if let last4 = facts.cardLastFour, !last4.isEmpty {
+            return last4
+        }
+        return nil
+    }
+
     /// One line saying what the page shows, for the live pane.
     ///
-    /// Examples: "Review page · $100.00 · ••••1234 · Confirm ready",
+    /// Examples: "Review page · $100.00 · 4111…1111 · Confirm ready",
     /// "Details form · 7 of 7 boxes filled", "Receipt · number 123456".
     var summaryLine: String {
         var parts: [String] = [step.label]
@@ -651,7 +650,7 @@ nonisolated struct PayWayPageRead: Sendable, Codable, Equatable {
             }
         case .review:
             if let amount = amountLabel { parts.append(amount) }
-            if let last4 = facts.cardLastFour { parts.append("••••\(last4)") }
+            if let card = reviewCardDisplay { parts.append(card) }
             if let reference = facts.reference { parts.append("ref \(reference)") }
             if let robot = robotCheck, robot.isVisible {
                 parts.append(robot.isAnswered ? "Robot check answered" : "Robot check showing")
@@ -712,7 +711,7 @@ nonisolated struct PayWayPageRead: Sendable, Codable, Equatable {
         if !frameHosts.isEmpty { lines.append("frames: " + frameHosts.joined(separator: ", ")) }
         var factParts: [String] = []
         if let amount = amountLabel { factParts.append("amount \(amount)") }
-        if let last4 = facts.cardLastFour { factParts.append("card ••••\(last4)") }
+        if let card = reviewCardDisplay { factParts.append("card \(card)") }
         if let reference = facts.reference { factParts.append("ref \(reference)") }
         if let number = facts.receiptNumber { factParts.append("receipt \(number)") }
         if let reason = facts.declineReason { factParts.append("decline \"\(reason)\"") }

@@ -110,7 +110,7 @@ nonisolated enum NotchQuickStore {
         var state = current
         state.newestLine = ""
         state.visibleLine = ""
-        state.brand = nil
+        state.brand = ""
         set(state)
     }
 

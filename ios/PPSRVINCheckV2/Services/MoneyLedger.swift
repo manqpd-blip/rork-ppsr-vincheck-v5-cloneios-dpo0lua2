@@ -167,6 +167,9 @@ final class MoneyLedger {
     /// Takes the card's pay price from it, captured immediately.
     @discardableResult
     func charge(_ card: TestCard, using service: any MoneyServicing) async -> MoneyActionRecord? {
+        if let blocked = refuseIfUnsafeToStart(.charge, cardID: card.id, amount: Self.chargeAmount(for: card) ?? "") {
+            return blocked
+        }
         guard let amount = Self.chargeAmount(for: card) else {
             return record(
                 skipped: .charge,
@@ -209,6 +212,9 @@ final class MoneyLedger {
     @discardableResult
     func holdAndRelease(_ card: TestCard, using service: any MoneyServicing) async -> MoneyActionRecord? {
         let amount = Self.livenessHoldAmount
+        if let blocked = refuseIfUnsafeToStart(.hold, cardID: card.id, amount: amount) {
+            return blocked
+        }
         guard let account = Self.accountCode(for: card) else {
             return record(
                 skipped: .hold,
@@ -217,8 +223,28 @@ final class MoneyLedger {
                 reason: "This card has not been stored with the payment service yet."
             )
         }
+        // Busy for the whole hold→release compound so a second tap cannot slip
+        // a charge or another hold between the two legs.
+        guard busyCardID == nil else {
+            lastMessage = "\(busyKind?.rawValue ?? "Something else") is still running. "
+                + "One money action at a time."
+            return nil
+        }
+        busyCardID = card.id
+        busyKind = .hold
+        defer {
+            busyCardID = nil
+            busyKind = nil
+        }
+
         let reference = makeReference()
-        let placed = await run(.hold, card: card, amount: amount, externalID: reference) {
+        let placed = await run(
+            .hold,
+            cardID: card.id,
+            amount: amount,
+            externalID: reference,
+            manageBusy: false
+        ) {
             await service.hold(
                 accountCode: account,
                 amount: amount,
@@ -227,7 +253,7 @@ final class MoneyLedger {
             )
         }
         guard let placed, placed.isOpenHold else { return placed }
-        await release(placed, using: service)
+        await release(placed, using: service, manageBusy: false)
         // Report the hold as it stands now: released and closed if that worked,
         // still open if it did not.
         return records.first { $0.id == placed.id } ?? placed
@@ -246,6 +272,14 @@ final class MoneyLedger {
         using service: any MoneyServicing,
         amount: String? = nil
     ) async -> MoneyActionRecord? {
+        if hasUnclearAction(for: hold.cardID) {
+            return record(
+                skipped: .capture,
+                cardID: hold.cardID,
+                amount: hold.amount,
+                reason: "This card still has an unclear money action. Check its status before capturing again."
+            )
+        }
         guard let code = hold.authorizationCode, !code.isEmpty else {
             return record(
                 skipped: .capture,
@@ -296,6 +330,10 @@ final class MoneyLedger {
                 lastMessage = "Captured \(MoneyAmount.display(requested)); "
                     + "the remaining \(MoneyAmount.display(held - value)) was released."
             }
+        } else if settled?.outcome == .undetermined {
+            // HTTP may have succeeded; refuse a second Take by closing the hold
+            // as non-actionable until a status check settles the truth.
+            markSettled(hold.id)
         }
         return settled
     }
@@ -304,8 +342,17 @@ final class MoneyLedger {
     @discardableResult
     func release(
         _ hold: MoneyActionRecord,
-        using service: any MoneyServicing
+        using service: any MoneyServicing,
+        manageBusy: Bool = true
     ) async -> MoneyActionRecord? {
+        if hasUnclearAction(for: hold.cardID) {
+            return record(
+                skipped: .release,
+                cardID: hold.cardID,
+                amount: hold.amount,
+                reason: "This card still has an unclear money action. Check its status before releasing again."
+            )
+        }
         guard let code = hold.authorizationCode, !code.isEmpty else {
             return record(
                 skipped: .release,
@@ -326,11 +373,14 @@ final class MoneyLedger {
             .release,
             cardID: hold.cardID,
             amount: hold.amount,
-            externalID: hold.externalID
+            externalID: hold.externalID,
+            manageBusy: manageBusy
         ) {
             await service.release(authorizationCode: code)
         }
         if settled?.outcome.isFavourable == true {
+            markSettled(hold.id)
+        } else if settled?.outcome == .undetermined {
             markSettled(hold.id)
         }
         return settled
@@ -394,11 +444,20 @@ final class MoneyLedger {
             timestamp: record.timestamp,
             paymentCode: record.paymentCode
         )
-        // A status check that learns a hold was captured/voided must not reopen
-        // it as an actionable open hold (isSettled defaults false on new records).
-        if record.kind == .hold, case .succeeded(let receipt) = result {
-            if Self.holdLooksAlreadySettled(receipt) {
+        // A status check that learns a hold was captured/voided/released must
+        // not reopen it as an actionable open hold (isSettled defaults false on
+        // new records).
+        if record.kind == .hold {
+            switch result {
+            case .succeeded(let receipt):
+                if Self.holdLooksAlreadySettled(receipt) {
+                    refreshed.isSettled = true
+                }
+            case .declined:
+                // Bank already voided or refused the hold — nothing left to act on.
                 refreshed.isSettled = true
+            default:
+                break
             }
         }
         // Capture/release successes are terminal for that action row.
@@ -419,7 +478,11 @@ final class MoneyLedger {
             if value > 0 { return true }
         }
         let status = (receipt.status ?? "").lowercased()
-        if status.contains("captured") || status.contains("voided") || status.contains("released") {
+        if status.contains("captured")
+            || status.contains("voided")
+            || status.contains("void")
+            || status.contains("released")
+            || status.contains("already") {
             return true
         }
         // A payment code on a hold usually means capture already created a payment.
@@ -439,9 +502,17 @@ final class MoneyLedger {
         card: TestCard,
         amount: String,
         externalID: String,
+        manageBusy: Bool = true,
         work: @escaping () async -> PayAdvantageMoneyResult
     ) async -> MoneyActionRecord? {
-        await run(kind, cardID: card.id, amount: amount, externalID: externalID, work: work)
+        await run(
+            kind,
+            cardID: card.id,
+            amount: amount,
+            externalID: externalID,
+            manageBusy: manageBusy,
+            work: work
+        )
     }
 
     /// The single gate every money action passes through.
@@ -451,26 +522,34 @@ final class MoneyLedger {
     /// and another for the wire would leave a history that reads fine and
     /// matches nothing at the payment service — which is precisely the thing a
     /// reference exists to make possible.
+    ///
+    /// Pass `manageBusy: false` when the caller already holds `busyCardID` for a
+    /// compound action (hold then release).
     private func run(
         _ kind: MoneyActionKind,
         cardID: String,
         amount: String,
         externalID: String,
         paymentCode: String? = nil,
+        manageBusy: Bool = true,
         work: @escaping () async -> PayAdvantageMoneyResult
     ) async -> MoneyActionRecord? {
-        // One at a time, across the whole app. A second tap while something is
-        // in flight is the easiest way to charge somebody twice.
-        guard busyCardID == nil else {
-            lastMessage = "\(busyKind?.rawValue ?? "Something else") is still running. "
-                + "One money action at a time."
-            return nil
+        if manageBusy {
+            // One at a time, across the whole app. A second tap while something is
+            // in flight is the easiest way to charge somebody twice.
+            guard busyCardID == nil else {
+                lastMessage = "\(busyKind?.rawValue ?? "Something else") is still running. "
+                    + "One money action at a time."
+                return nil
+            }
+            busyCardID = cardID
+            busyKind = kind
         }
-        busyCardID = cardID
-        busyKind = kind
         defer {
-            busyCardID = nil
-            busyKind = nil
+            if manageBusy {
+                busyCardID = nil
+                busyKind = nil
+            }
         }
 
         let result = await work()
@@ -485,6 +564,31 @@ final class MoneyLedger {
         append(record)
         lastMessage = record.message ?? record.headline
         return record
+    }
+
+    /// Shared start gate: unclear answers and open holds block a second send.
+    private func refuseIfUnsafeToStart(
+        _ kind: MoneyActionKind,
+        cardID: String,
+        amount: String
+    ) -> MoneyActionRecord? {
+        if hasUnclearAction(for: cardID) {
+            return record(
+                skipped: kind,
+                cardID: cardID,
+                amount: amount,
+                reason: "This card still has an unclear money action. Check its status before trying again."
+            )
+        }
+        if openHold(for: cardID) != nil {
+            return record(
+                skipped: kind,
+                cardID: cardID,
+                amount: amount,
+                reason: "This card already has an open hold. Capture or release it before starting another."
+            )
+        }
+        return nil
     }
 
     /// Turns a service answer into the record that goes in the history.

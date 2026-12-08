@@ -20,14 +20,14 @@ nonisolated enum RunDeepLink: Sendable {
     static let oneTapList = URL(string: "ppsr://one-tap-list")
 
     static func isActiveRun(_ url: URL) -> Bool {
-        url.host == "run"
+        url.scheme == "ppsr" && url.host == "run"
     }
 
     static func isLastRun(_ url: URL) -> Bool {
-        url.host == "last-run"
+        url.scheme == "ppsr" && url.host == "last-run"
     }
 
     static func isOneTapList(_ url: URL) -> Bool {
-        url.host == "one-tap-list"
+        url.scheme == "ppsr" && url.host == "one-tap-list"
     }
 }

@@ -318,12 +318,20 @@ final class CardLedger {
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-        try? data.write(to: destination, options: .atomic)
+        let sealed: Data
+        do {
+            sealed = try CardVault.seal(data)
+        } catch {
+            AppLog.failure(AppLog.persistence, "Card ledger seal failed", error: error)
+            return
+        }
+        try? sealed.write(to: destination, options: .atomic)
     }
 
     private static func read(from url: URL?) -> [String: CardLedgerEntry] {
         guard let url,
-              let data = try? Data(contentsOf: url),
+              let raw = try? Data(contentsOf: url),
+              let data = try? CardVault.open(raw),
               let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return [:]
         }

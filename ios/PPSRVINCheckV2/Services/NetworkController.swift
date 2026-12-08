@@ -922,7 +922,8 @@ final class NetworkController {
                 // route to Direct ahead of schedule.
                 let remaining = Self.fallbackGracePeriod - (ContinuousClock.now - downSince).inSeconds
                 if remaining > 0 {
-                    try? await Task.sleep(for: .seconds(remaining))
+                    try await Task.sleep(for: .seconds(remaining))
+                    try Task.checkCancellation()
                     guard epoch == routeEpoch else { throw NetworkAccessError.routeChanged }
                     await refreshGate(for: epoch)
                     guard epoch == routeEpoch else { throw NetworkAccessError.routeChanged }
@@ -933,6 +934,7 @@ final class NetworkController {
                 }
             }
         }
+        try Task.checkCancellation()
         // A route that has not answered yet is described as exactly that. Saying
         // it is "unavailable" would be a guess, and the recovery loop routinely
         // proves that guess wrong a few seconds later.

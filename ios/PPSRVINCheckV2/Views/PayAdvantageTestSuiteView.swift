@@ -133,7 +133,7 @@ struct PayAdvantageTestSuiteView: View {
 
     private var scopeSection: some View {
         Section {
-            ForEach(PayAdvantageSuiteGroup.allCases) { group in
+            ForEach(visibleSuiteGroups, id: \.id) { group in
                 Button {
                     runner.toggle(group)
                 } label: {
@@ -182,6 +182,18 @@ struct PayAdvantageTestSuiteView: View {
             Text("What to run")
         } footer: {
             Text(scopeFooter)
+        }
+    }
+
+    /// Live money only in DEBUG builds pointed at the sandbox host.
+    private var visibleSuiteGroups: [PayAdvantageSuiteGroup] {
+        PayAdvantageSuiteGroup.allCases.filter { group in
+            guard group == .money else { return true }
+            #if DEBUG
+            return PayAdvantageStore.isSandbox(PayAdvantageStore.baseURL)
+            #else
+            return false
+            #endif
         }
     }
 

@@ -476,6 +476,11 @@ struct PasteCardsSheet: View {
         readTask = Task {
             if needsSettling {
                 isReading = true
+                defer {
+                    // Cancel during the settle wait must clear the flag; `read()`
+                    // never runs on that path.
+                    if Task.isCancelled { isReading = false }
+                }
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
             }
@@ -499,6 +504,7 @@ struct PasteCardsSheet: View {
         // reader never has to know a preference exists.
         let failed: Set<String> = includesPreviouslyFailed ? [] : knownFailedNumbers
         isReading = true
+        defer { isReading = false }
         let result = await Task.detached {
             CardLineParser.read(
                 input,
@@ -509,7 +515,6 @@ struct PasteCardsSheet: View {
         }.value
         guard !Task.isCancelled else { return }
         report = result
-        isReading = false
     }
 
     private func remove(lines numbers: Set<Int>) {

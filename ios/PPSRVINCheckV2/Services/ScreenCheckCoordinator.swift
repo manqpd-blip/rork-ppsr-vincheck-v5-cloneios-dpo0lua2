@@ -771,7 +771,7 @@ final class ScreenCheckCoordinator {
 
     /// Brand + masked PAN for Lock Screen / Live Activity / App Group surfaces.
     private func cardLabel(for card: TestCard) -> String {
-        "\(card.brand.rawValue.uppercased()) \(CardDigits.masked(card.number))"
+        "\(card.brand.rawValue.uppercased()) \(CardDigits.grouped(card.number))"
     }
 
     /// Keeps the untested count the pill's Continue button reads in step.

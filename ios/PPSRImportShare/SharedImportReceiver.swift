@@ -65,21 +65,26 @@ nonisolated enum SharedImportReceiver {
 
         // The file representation is the cheap path: the system writes the bytes to
         // a temporary file and we copy it without ever holding it in memory.
-        if let file = try? await loadFile(
-            provider: provider,
-            typeIdentifier: typeIdentifier,
-            suggestedName: suggestedName
-        ) {
-            return file
+        // A timeout must not fall through into a second 45s `loadItem` wait.
+        do {
+            return try await loadFile(
+                provider: provider,
+                typeIdentifier: typeIdentifier,
+                suggestedName: suggestedName
+            )
+        } catch SharedImportReceiverError.timedOut {
+            throw SharedImportReceiverError.timedOut
+        } catch is CancellationError {
+            throw SharedImportReceiverError.timedOut
+        } catch {
+            // Not everything arrives as a file. A block of text selected in another
+            // app is shared as a string, and some apps hand over raw data.
+            return try await loadItem(
+                provider: provider,
+                typeIdentifier: typeIdentifier,
+                suggestedName: suggestedName
+            )
         }
-
-        // Not everything arrives as a file. A block of text selected in another app
-        // is shared as a string, and some apps hand over raw data.
-        return try await loadItem(
-            provider: provider,
-            typeIdentifier: typeIdentifier,
-            suggestedName: suggestedName
-        )
     }
 
     /// How long the other app gets to hand the file over.

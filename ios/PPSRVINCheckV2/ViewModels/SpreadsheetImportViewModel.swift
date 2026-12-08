@@ -65,6 +65,8 @@ final class SpreadsheetImportViewModel {
     /// enough that changing a column's meaning mid-read would otherwise leave two
     /// reads racing to publish their answer.
     private var previewTask: Task<Void, Never>?
+    /// Bumped on every preview start so a stale completion cannot overwrite a newer one.
+    private var previewGeneration = 0
 
     /// True while a read is running that is worth offering to stop.
     var canCancel: Bool { previewTask != nil }
@@ -394,6 +396,8 @@ final class SpreadsheetImportViewModel {
         // A second read started while the first is still going — which is exactly what
         // reassigning a column does — must replace it, not race it.
         previewTask?.cancel()
+        previewGeneration += 1
+        let generation = previewGeneration
 
         isProcessing = true
         progressNote = Self.checkingNote(read: 0, total: total)
@@ -411,7 +415,8 @@ final class SpreadsheetImportViewModel {
                     exclusions: exclusions,
                     onProgress: { read, rows in
                         Task { @MainActor in
-                            self?.reportProgress(read: read, total: rows)
+                            guard let self, self.previewGeneration == generation else { return }
+                            self.reportProgress(read: read, total: rows)
                         }
                     }
                 )
@@ -427,6 +432,8 @@ final class SpreadsheetImportViewModel {
 
             await MainActor.run {
                 guard let self else { return }
+                // A newer preview owns the UI; ignore this completion entirely.
+                guard generation == self.previewGeneration else { return }
                 if Task.isCancelled || result.wasCancelled {
                     self.isProcessing = false
                     self.progressNote = ""

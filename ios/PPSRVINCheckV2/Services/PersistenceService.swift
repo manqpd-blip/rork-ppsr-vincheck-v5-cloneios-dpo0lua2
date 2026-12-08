@@ -781,13 +781,32 @@ final class PersistenceService {
         }
         guard let data = try? JSONSerialization.data(withJSONObject: rows),
               let url = Self.removedCardsFileURL(creatingDirectory: true) else { return }
-        try? data.write(to: url, options: .atomic)
+        do {
+            let sealed = try CardVault.seal(data)
+            try sealed.write(to: url, options: .atomic)
+        } catch {
+            AppLog.failure(AppLog.persistence, "Removed cards seal failed", error: error)
+        }
     }
 
     func loadRemovedCards() -> [RemovedCard] {
         guard let url = Self.removedCardsFileURL(creatingDirectory: false),
-              let data = try? Data(contentsOf: url),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+              let stored = try? Data(contentsOf: url) else {
+            return []
+        }
+        let data: Data
+        do {
+            let wasPlaintext = !CardVault.isSealedPayload(stored)
+            // Sealed blob, or legacy plaintext accepted once and re-sealed below.
+            data = try CardVault.open(stored)
+            if wasPlaintext, let sealed = try? CardVault.seal(data) {
+                try? sealed.write(to: url, options: .atomic)
+            }
+        } catch {
+            AppLog.failure(AppLog.persistence, "Removed cards open failed", error: error)
+            return []
+        }
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return []
         }
         // Decoded a row at a time so one unreadable entry cannot shift the
@@ -998,21 +1017,17 @@ final class PersistenceService {
         return trimmed
     }
 
-    /// The library another device pushed to iCloud, if there is one.
+    /// Legacy iCloud full-library sync is retired.
     ///
-    /// Only ever the full blob written by a build that still wrote it — the whole
-    /// library never fit inside the key-value store's 1MB limit, so this build
-    /// publishes counts instead. Decoded straight from the blob rather than by
-    /// writing it down and re-reading: the copy on disk is the newer record now,
-    /// so a round trip through storage would hand back the local cards and report
-    /// them as the synced ones. The caller merges what it gets by card number.
+    /// Older builds pushed the whole card library (including CHD) into the
+    /// key-value store. This build never decodes that blob — it clears it and
+    /// relies on the sealed on-device file plus the summary-only cloud key.
     func syncFromiCloud() -> [TestCard]? {
         store.synchronize()
-        guard let data = store.data(forKey: iCloudCardsKey),
-              let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-            return nil
+        if store.data(forKey: iCloudCardsKey) != nil {
+            Self.clearLegacyCloudLibrary()
         }
-        return Self.decode(array)
+        return nil
     }
 
     /// What iCloud last heard about the library, for display.

@@ -70,25 +70,24 @@ nonisolated enum CardDigits {
         String(plain(number).suffix(4))
     }
 
-    /// Lock-screen / widget / export-safe mask: retains brand-readable shape, hides PAN body.
+    /// Full card number for every surface (Lock Screen, widgets, exports, logs).
     ///
-    /// Example: `4242424242424242` → `•••• •••• •••• 4242`.
+    /// Product decision: no PAN masking anywhere in the app. Kept as a named
+    /// API so older call sites keep compiling; returns the same grouped form
+    /// used on screen everywhere else.
     static func masked(_ number: String) -> String {
-        let digits = plain(number)
-        guard digits.count >= 4 else { return "••••" }
-        let last = String(digits.suffix(4))
-        let groups = max(1, (digits.count - 4 + groupSize - 1) / groupSize)
-        let bullets = Array(repeating: "••••", count: groups).joined(separator: " ")
-        return "\(bullets) \(last)"
+        grouped(number)
     }
 
-    /// Masks a pipe-format line `number|mm|yy|cvv` for extension surfaces.
+    /// Full pipe-format line `number|mm|yy|cvv` for extension / Live Activity surfaces.
+    ///
+    /// Digits in the PAN segment are grouped for readability; expiry and CVV are
+    /// left intact — nothing is redacted.
     static func maskedPipeLine(_ line: String) -> String {
         let parts = line.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 1 else { return masked(line) }
+        guard !parts.isEmpty else { return grouped(line) }
         var out = parts
-        out[0] = masked(parts[0])
-        if out.count >= 4 { out[3] = "•••" }
+        out[0] = grouped(parts[0])
         return out.joined(separator: "|")
     }
 }

@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import UIKit
 import WidgetKit
 
 /// Puts the app's other surfaces to sleep while the cover screen is up.
@@ -41,6 +42,8 @@ enum AppLockService {
         // Card lines in App Group are as sensitive as the book — wipe them with
         // the cover so Control Centre / widgets cannot paste CHD while locked.
         NotchQuickStore.clearCardLines()
+        // Drop anything sitting on the system pasteboard while the cover is up.
+        UIPasteboard.general.string = nil
 
         // The controls read this to decide whether to offer anything, and the
         // toggle would otherwise stay switched on with no pill behind it.

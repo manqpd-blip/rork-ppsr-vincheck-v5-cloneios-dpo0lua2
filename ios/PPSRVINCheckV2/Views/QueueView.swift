@@ -13,21 +13,31 @@ struct QueueView: View {
     private var isManual: Bool { vm.queueSort == .manual }
 
     var body: some View {
-        List {
-            mixSection
-
-            sortSection
-
-            if isManual {
-                manualSection
-            } else {
-                waveSection
-                if !vm.waitingCards.isEmpty {
-                    waitingSection
+        Group {
+            if vm.orderedQueue.isEmpty {
+                ContentUnavailableView {
+                    Label("Nothing Queued", systemImage: "list.bullet")
+                } description: {
+                    Text("Cards waiting to run will show up here.")
                 }
+            } else {
+                List {
+                    mixSection
+
+                    sortSection
+
+                    if isManual {
+                        manualSection
+                    } else {
+                        waveSection
+                        if !vm.waitingCards.isEmpty {
+                            waitingSection
+                        }
+                    }
+                }
+                .listStyle(.insetGrouped)
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle("Queue")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.editMode, .constant(isManual ? .active : .inactive))

@@ -111,7 +111,7 @@ struct ContentView: View {
     private var chrome: some View {
         RootTabView(vm: vm, selectedTab: $selectedTab)
             .readsWideLayout()
-            .tint(.teal)
+            .tint(Color("AccentColor"))
             .preferredColorScheme(vm.appearanceMode.colorScheme)
             // Hardware-keyboard commands, live on every tab.
             .background(RootShortcuts(vm: vm, selectedTab: $selectedTab))
@@ -292,7 +292,7 @@ private struct WayLiveWatchSheet: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .tint(.teal)
+                .tint(Color("AccentColor"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -326,7 +326,7 @@ private struct BoatFactsLiveWatchSheet: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .tint(.teal)
+                .tint(Color("AccentColor"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -495,7 +495,7 @@ private struct RootCovers: ViewModifier {
                 oneTapListPresented.wrappedValue = false
             })
         }
-        .tint(.teal)
+        .tint(Color("AccentColor"))
         .preferredColorScheme(vm.appearanceMode.colorScheme)
     }
 
@@ -515,7 +515,7 @@ private struct RootCovers: ViewModifier {
                     }
                 }
         }
-        .tint(.teal)
+        .tint(Color("AccentColor"))
         .preferredColorScheme(vm.appearanceMode.colorScheme)
     }
 

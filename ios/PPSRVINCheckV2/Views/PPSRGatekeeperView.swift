@@ -225,6 +225,9 @@ struct PPSRGatekeeperView: View {
             .keyboardType(.asciiCapable)
             .focused($isFieldFocused)
             .submitLabel(.search)
+            .accessibilityLabel("Vehicle Identification Number")
+            .accessibilityHint("Enter a 17-character VIN to search the register")
+            .accessibilityIdentifier("gatekeeper.vin.field")
             .onSubmit(processInput)
             .onChange(of: vinInput) { _, newValue in
                 let cleaned = normalized(newValue)

@@ -145,9 +145,9 @@ nonisolated enum CopiedCardActivity {
         guard let parts = CopiedCardLine.parts(in: line) else { return nil }
         let look = NotchLook.stored
         return CopiedCardActivityAttributes.ContentState(
-            number: CardDigits.masked(parts.number),
+            number: parts.number,
             expiry: parts.expiry,
-            code: "•••",
+            code: parts.code,
             brand: parts.brand,
             copiedAt: now,
             expiresAt: now.addingTimeInterval(lifetime),

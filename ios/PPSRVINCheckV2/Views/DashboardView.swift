@@ -36,6 +36,7 @@ struct DashboardView: View {
 
     /// Brief confirmation after the counts row copies every line.
     @State private var showCopiedToast: Bool = false
+    @State private var toastTask: Task<Void, Never>?
 
     /// The two import routes, now reachable from the front page.
     @State private var showSpreadsheetImport: Bool = false
@@ -143,6 +144,10 @@ struct DashboardView: View {
                 CopyConfirmation(message: "Copied \(vm.workingCards.count) card\(vm.workingCards.count == 1 ? "" : "s")")
                     .padding(.bottom, 20)
             }
+        }
+        .onDisappear {
+            toastTask?.cancel()
+            toastTask = nil
         }
         .sheet(isPresented: $showActivityLog) {
             NavigationStack {
@@ -1236,11 +1241,13 @@ struct DashboardView: View {
         UIPasteboard.general.string = vm.exportWorkingCards()
         CopiedCardActivityController.shared.copiedSomethingElse()
         vm.log("Copied \(vm.workingCards.count) working cards to the clipboard from the dashboard", level: .success)
+        toastTask?.cancel()
         withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
             showCopiedToast = true
         }
-        Task {
+        toastTask = Task {
             try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled else { return }
             withAnimation { showCopiedToast = false }
         }
     }

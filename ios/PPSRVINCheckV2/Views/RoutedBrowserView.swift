@@ -20,10 +20,11 @@ struct RoutedBrowserView: View {
                     RoutedWebView(
                         url: url,
                         routeEpoch: network.routeEpoch,
+                        routeGeneration: network.routeGeneration,
                         zoom: zoom.choice,
                         protection: protection.level
                     )
-                    .id("\(network.routeEpoch)-\(zoom.choice.id)-\(protection.level.rawValue)")
+                    .id("\(network.routeEpoch)-\(network.routeGeneration)-\(zoom.choice.id)-\(protection.level.rawValue)")
                 } else if let errorMessage {
                     ContentUnavailableView(
                         "Route Blocked",
@@ -77,6 +78,7 @@ struct RoutedBrowserView: View {
 private struct RoutedWebView: UIViewRepresentable {
     let url: URL
     let routeEpoch: UInt64
+    let routeGeneration: UInt64
     let zoom: PageZoomChoice
     let protection: TrackingProtectionLevel
 
@@ -105,12 +107,12 @@ private struct RoutedWebView: UIViewRepresentable {
         // The watchable browser keeps the identity it opened with, so what you
         // are looking at does not change underneath you mid-page.
         webView.customUserAgent = context.coordinator.identity.userAgent
-        Task { @MainActor in
-            _ = await PageZoomApplier.apply(to: webView)
-        }
+        context.coordinator.scheduleZoom(on: webView)
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.zoomTask?.cancel()
+        coordinator.zoomTask = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
     }
@@ -119,16 +121,22 @@ private struct RoutedWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate {
         let identity: BrowserIdentityAssignment
         let protection: TrackingProtectionLevel
+        var zoomTask: Task<Void, Never>?
 
         init(identity: BrowserIdentityAssignment, protection: TrackingProtectionLevel) {
             self.identity = identity
             self.protection = protection
         }
 
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            Task { @MainActor in
+        func scheduleZoom(on webView: WKWebView) {
+            zoomTask?.cancel()
+            zoomTask = Task { @MainActor in
                 _ = await PageZoomApplier.apply(to: webView)
             }
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            scheduleZoom(on: webView)
         }
 
         func webView(

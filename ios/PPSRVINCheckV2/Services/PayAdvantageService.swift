@@ -251,6 +251,11 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
         guard credentials.isComplete else {
             return .notAttempted(reason: PayAdvantageAPIError.missingCredentials.message)
         }
+        if let complaint = PayAdvantageStore.liveHostWithSandboxLoginComplaint(
+            baseURL: baseURL.absoluteString
+        ) {
+            return .notAttempted(reason: complaint)
+        }
         if let complaint = PayAdvantageStore.customerCodeComplaint(customerCode) {
             return .requestRejected(reason: complaint, statusCode: 0)
         }
@@ -589,6 +594,11 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
         guard credentials.isComplete else {
             return .notAttempted(reason: PayAdvantageAPIError.missingCredentials.message)
         }
+        if let complaint = PayAdvantageStore.liveHostWithSandboxLoginComplaint(
+            baseURL: baseURL.absoluteString
+        ) {
+            return .notAttempted(reason: complaint)
+        }
         let account = accountCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !account.isEmpty else {
             return .notAttempted(
@@ -626,6 +636,11 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
         body: [String: Any]?,
         kind: MoneyRequestKind = .authorization
     ) async -> PayAdvantageMoneyResult {
+        if let complaint = PayAdvantageStore.liveHostWithSandboxLoginComplaint(
+            baseURL: baseURL.absoluteString
+        ) {
+            return .notAttempted(reason: complaint)
+        }
         do {
             let request = try makeRequest(path: path, method: method, body: body)
             var (data, response) = try await perform(request)

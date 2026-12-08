@@ -52,7 +52,7 @@ struct CaptureProofTests {
     ) -> DebugScreenshot {
         DebugScreenshot(
             stepName: "post_submit_result",
-            cardDisplayNumber: "4111 •••• •••• 1111",
+            cardDisplayNumber: "4111 1111 1111 1111",
             cardId: "card-1",
             vin: "WVWZZZ1JZXW000001",
             image: image ?? makeImage(),
@@ -134,7 +134,7 @@ struct CaptureProofTests {
 
         let shot = DebugScreenshot(
             stepName: "payway_result",
-            cardDisplayNumber: "4111 •••• •••• 1111",
+            cardDisplayNumber: "4111 1111 1111 1111",
             cardId: "card-1",
             vin: "",
             image: makeImage(),

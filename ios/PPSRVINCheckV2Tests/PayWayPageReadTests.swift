@@ -120,7 +120,8 @@ struct PayWayPageReadTests {
     @Test func theReviewPageIsKnownByItsForm() {
         let read = PayWayPageRead(signals: Self.reviewPage())
         #expect(read.step == .review)
-        #expect(read.summaryLine == "Review page · $100.00 · ••••1111 · ref 5551234 · Confirm ready")
+        // Review fixture only carries masked page text → last four, no bullets.
+        #expect(read.summaryLine == "Review page · $100.00 · 1111 · ref 5551234 · Confirm ready")
     }
 
     /// Should the form's id ever change, the address and the button still say
@@ -184,7 +185,7 @@ struct PayWayPageReadTests {
         #expect(answered.summaryLine.hasSuffix("Robot check answered"))
     }
 
-    // MARK: - Facts and masking
+    // MARK: - Facts and display (no PAN masking)
 
     @Test func factsAreReadOffTheReviewPage() {
         let facts = PayWayPageRead(signals: Self.reviewPage()).facts
@@ -201,30 +202,29 @@ struct PayWayPageReadTests {
         #expect(!PayWayPageText.amountAppears("100.00", in: "Total $1100.00"))
     }
 
-    /// A page that prints a card number whole never gets it written down.
-    @Test func longDigitRunsAreMaskedBeforeAnythingIsKept() {
+    /// Product decision: digit runs stay intact; alerts keep full card numbers.
+    @Test func longDigitRunsAreLeftIntact() {
         let complaint = "Card number 4111111111111111 is not valid for this merchant"
-        #expect(PayWayPageText.maskingLongDigitRuns(complaint) == "Card number •••• 1111 is not valid for this merchant")
+        #expect(PayWayPageText.maskingLongDigitRuns(complaint) == complaint)
 
         let read = PayWayPageRead(signals: Self.reviewPage(alerts: [.init(text: complaint, isStrong: true)]))
-        #expect(read.alerts.first?.text == "Card number •••• 1111 is not valid for this merchant")
+        #expect(read.alerts.first?.text == complaint)
         #expect(read.complaints.count == 1)
     }
 
-    @Test func boxValuesAreMaskedByWhatTheyHold() {
+    @Test func boxValuesShowFullContents() {
         let read = PayWayPageRead(signals: Self.detailsForm(filled: true))
         let byKind = Dictionary(uniqueKeysWithValues: read.fields.compactMap { field in
             field.kind.map { ($0, field.maskedValue) }
         })
-        #expect(byKind[.cardNumber] == "•••• 1111")
-        #expect(byKind[.securityCode] == "•••")
-        #expect(byKind[.expiryMonth] == "••")
-        #expect(byKind[.expiryYear] == "••")
+        #expect(byKind[.cardNumber] == "4111 1111 1111 1111")
+        #expect(byKind[.securityCode] == "123")
+        #expect(byKind[.expiryMonth] == "07")
+        #expect(byKind[.expiryYear] == "28")
         #expect(byKind[.amount] == "100.00")
         #expect(byKind[.reference] == "5551234")
         #expect(byKind[.cardholderName] == "Jane Citizen")
-        // The full card number appears nowhere in the report.
-        #expect(!read.reportLines.joined(separator: "\n").contains("4111111111111111"))
+        #expect(read.reportLines.joined(separator: "\n").contains("4111 1111 1111 1111"))
     }
 
     @Test func boxesAreRecognisedByIdAutofillHintOrLabel() {
@@ -393,7 +393,8 @@ struct PayWayPageReadTests {
         let report = WayReportBuilder.report(for: decoded)
         #expect(report.contains("PICTURES"))
         #expect(report.contains("step: Review page"))
-        #expect(report.contains("facts: amount $100.00 · card ••••1111 · ref 5551234"))
-        #expect(!report.contains("4111111111111111"))
+        // Review fixture only had masked page text → last four in facts.
+        #expect(report.contains("facts: amount $100.00 · card 1111 · ref 5551234"))
+        #expect(report.contains("4111 1111 1111 1111"))
     }
 }

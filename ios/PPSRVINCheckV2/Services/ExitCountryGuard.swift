@@ -75,9 +75,16 @@ final class ExitCountryGuard {
         }
 
         // A second caller joins the check already running rather than starting a
-        // rival one. Two presses a moment apart used to mean two round trips and
-        // two chances of disagreeing about where the phone was.
-        if let inFlight { return await inFlight.value }
+        // rival one — but only when it is for the same route generation. Joining
+        // a probe started before a fallback/heal would return a stale exit country.
+        if let inFlight, readingGeneration == generation || readingGeneration == 0 {
+            let joined = await inFlight.value
+            let live = NetworkController.shared.liveRouteGeneration
+            if live == generation {
+                return joined
+            }
+            // Route moved under us — fall through and probe again.
+        }
 
         let session = NetworkController.shared.currentRouteSession()
         let task = Task { await Self.probeAll(session: session) }
@@ -86,8 +93,9 @@ final class ExitCountryGuard {
         let result = await task.value
         inFlight = nil
         isChecking = false
+        let liveGeneration = NetworkController.shared.liveRouteGeneration
         reading = result
-        readingGeneration = generation
+        readingGeneration = liveGeneration
         return result
     }
 
