@@ -83,7 +83,7 @@ struct DashboardRunControl: View {
             HStack(spacing: 6) {
                 Image(systemName: canStartRun ? "tray.full.fill" : "checkmark.circle.fill")
                     .font(.caption2)
-                    .foregroundStyle(canStartRun ? Color.secondary : Color.green)
+                    .foregroundStyle(canStartRun ? Color.secondary : ConsoleTheme.success)
 
                 Text(queueCaptionText)
                     .font(.caption)
@@ -93,10 +93,10 @@ struct DashboardRunControl: View {
 
                 Text("See the queue")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
             }
             .padding(.horizontal, 4)
             .contentShape(.rect)
@@ -158,11 +158,7 @@ struct DashboardRunControl: View {
     @ViewBuilder
     private var startButtonFill: some View {
         if canStartRun {
-            LinearGradient(
-                colors: [Color(red: 0.05, green: 0.62, blue: 0.58), Color(red: 0.03, green: 0.40, blue: 0.44)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            ConsoleTheme.processGradient
         } else {
             Color.secondary.opacity(0.24)
         }
@@ -182,7 +178,7 @@ struct DashboardRunControl: View {
                 title: "Import Spreadsheet",
                 detail: "Excel, CSV or TSV",
                 icon: "tablecells",
-                tint: .teal
+                tint: ConsoleTheme.process
             ) { showSpreadsheetImport = true }
 
             importButton(
@@ -254,7 +250,7 @@ struct DashboardRunControl: View {
                     Circle()
                         .trim(from: 0, to: max(0.001, vm.batchProgress))
                         .stroke(
-                            (vm.isPaused ? Color.orange : .teal).gradient,
+                            (vm.isPaused ? ConsoleTheme.warning : ConsoleTheme.process).gradient,
                             style: StrokeStyle(lineWidth: 11, lineCap: .round)
                         )
                         .rotationEffect(.degrees(-90))
@@ -275,18 +271,18 @@ struct DashboardRunControl: View {
                     HStack(spacing: 6) {
                         Text(runStateWord)
                             .font(.headline)
-                            .foregroundStyle(vm.isPaused ? .orange : (vm.isStopping ? .red : .teal))
+                            .foregroundStyle(vm.isPaused ? ConsoleTheme.warning : (vm.isStopping ? ConsoleTheme.danger : ConsoleTheme.process))
                         if !vm.isPaused && !vm.isStopping {
                             ProgressView()
                                 .controlSize(.mini)
-                                .tint(.teal)
+                                .tint(ConsoleTheme.process)
                         }
                     }
 
                     if let caption = vm.stoppingCaption {
                         Text(caption)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(ConsoleTheme.danger)
                             .contentTransition(.numericText())
                     }
 
@@ -327,9 +323,9 @@ struct DashboardRunControl: View {
 
     private var liveTallies: some View {
         HStack(spacing: 8) {
-            LiveTally(value: vm.batchWorking, label: vm.runTallyPresentation.aliveLabel, color: .green, icon: vm.runTallyPresentation.aliveHero)
-            LiveTally(value: vm.batchDead, label: vm.runTallyPresentation.deadLabel, color: .red, icon: vm.runTallyPresentation.deadHero)
-            LiveTally(value: vm.batchRequeued, label: vm.runTallyPresentation.unclearLabel, color: .orange, icon: vm.runTallyPresentation.unclearHero)
+            LiveTally(value: vm.batchWorking, label: vm.runTallyPresentation.aliveLabel, color: ConsoleTheme.success, icon: vm.runTallyPresentation.aliveHero)
+            LiveTally(value: vm.batchDead, label: vm.runTallyPresentation.deadLabel, color: ConsoleTheme.danger, icon: vm.runTallyPresentation.deadHero)
+            LiveTally(value: vm.batchRequeued, label: vm.runTallyPresentation.unclearLabel, color: ConsoleTheme.warning, icon: vm.runTallyPresentation.unclearHero)
         }
         // No feedback attached here any more. Every result now fires its own pulse
         // from the view model through the root view, so a pass, a fail and a
@@ -340,7 +336,7 @@ struct DashboardRunControl: View {
         HStack(spacing: 8) {
             Image(systemName: "envelope.badge.shield.half.filled")
                 .font(.caption)
-                .foregroundStyle(.teal)
+                .foregroundStyle(ConsoleTheme.process)
             Text(vm.lastUsedEmail)
                 .font(.system(.caption2, design: .monospaced))
                 .foregroundStyle(.secondary)
@@ -353,7 +349,7 @@ struct DashboardRunControl: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color.teal.opacity(0.07))
+        .background(ConsoleTheme.process.opacity(0.07))
         .clipShape(.rect(cornerRadius: 8))
     }
 
@@ -361,11 +357,11 @@ struct DashboardRunControl: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(spacing: 6) {
                 if vm.isPaused {
-                    runControlButton(title: "Resume", icon: "play.fill", tint: .green) {
+                    runControlButton(title: "Resume", icon: "play.fill", tint: ConsoleTheme.success) {
                         vm.resumeQueue()
                     }
                 } else {
-                    runControlButton(title: "Pause", icon: "pause.fill", tint: .orange) {
+                    runControlButton(title: "Pause", icon: "pause.fill", tint: ConsoleTheme.warning) {
                         vm.pauseQueue()
                     }
                 }
@@ -488,9 +484,9 @@ struct DashboardRunControl: View {
 
     private var stuckCardsWarning: some View {
         HStack(spacing: 10) {
-            Image(systemName: "exclamationmark.arrow.circlepath")
+                Image(systemName: "exclamationmark.arrow.circlepath")
                 .font(.title3)
-                .foregroundStyle(.orange)
+                .foregroundStyle(ConsoleTheme.warning)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(vm.stuckCards.count) card\(vm.stuckCards.count == 1 ? "" : "s") never reaching a verdict")
                     .font(.subheadline.weight(.semibold))
@@ -501,7 +497,7 @@ struct DashboardRunControl: View {
             Spacer(minLength: 0)
         }
         .padding(12)
-        .background(Color.orange.opacity(0.1))
+        .background(ConsoleTheme.warning.opacity(0.1))
         .clipShape(.rect(cornerRadius: 12))
     }
 

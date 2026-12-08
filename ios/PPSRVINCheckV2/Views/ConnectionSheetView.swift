@@ -73,11 +73,11 @@ struct NetworkStatusChip: View {
         case .preferred:
             network.mode == .direct
                 ? Color(.systemGray)
-                : Color(red: 0.16, green: 0.30, blue: 0.29) // pine #294D4A
+                : ConsoleTheme.routePreferred
         case .recovering, .fallback:
-            Color(red: 0.78, green: 0.55, blue: 0.16) // amber
+            ConsoleTheme.routeFallback
         case .blocked:
-            Color(red: 0.72, green: 0.25, blue: 0.17) // rust
+            ConsoleTheme.danger
         }
     }
 }
@@ -201,6 +201,10 @@ struct ConnectionSheetView: View {
                     .lineLimit(2)
             }
 
+            if network.isOnFallback {
+                directFallbackChip
+            }
+
             exitCountryRow
         }
         .padding(14)
@@ -240,7 +244,7 @@ struct ConnectionSheetView: View {
                 }
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.teal)
+            .foregroundStyle(ConsoleTheme.process)
             .disabled(exitGuard.isChecking)
         }
         .task {
@@ -265,10 +269,28 @@ struct ConnectionSheetView: View {
 
     private var exitTint: Color {
         switch exitGuard.reading?.verdict {
-        case .australia: .teal
-        case .elsewhere: Color(red: 0.78, green: 0.55, blue: 0.16)
+        case .australia: ConsoleTheme.process
+        case .elsewhere: ConsoleTheme.routeFallback
         case .unknown, nil: Color.secondary
         }
+    }
+
+    /// Explicit chip when traffic is on the phone's own network as a fallback.
+    private var directFallbackChip: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.caption2.weight(.bold))
+            Text("Direct fallback")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(ConsoleTheme.routeFallback)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(ConsoleTheme.routeFallback.opacity(0.14), in: Capsule())
+        .overlay {
+            Capsule().strokeBorder(ConsoleTheme.routeFallback.opacity(0.35), lineWidth: 1)
+        }
+        .accessibilityLabel("On Direct fallback")
     }
 
     private var bannerTitle: String {
@@ -304,9 +326,9 @@ struct ConnectionSheetView: View {
 
     private var bannerColor: Color {
         switch network.routeHealth {
-        case .preferred: Color(red: 0.16, green: 0.30, blue: 0.29)
-        case .recovering, .fallback: Color(red: 0.78, green: 0.55, blue: 0.16)
-        case .blocked: Color(red: 0.72, green: 0.25, blue: 0.17)
+        case .preferred: ConsoleTheme.routePreferred
+        case .recovering, .fallback: ConsoleTheme.routeFallback
+        case .blocked: ConsoleTheme.danger
         }
     }
 
@@ -318,7 +340,7 @@ struct ConnectionSheetView: View {
                 Text("Only send on the route I picked")
                     .font(.subheadline)
             }
-            .tint(Color(red: 0.72, green: 0.25, blue: 0.17))
+            .tint(ConsoleTheme.danger)
 
             Text(network.isStrict
                 ? "On: nothing is sent unless \(network.mode.displayName) is proven, and a run will not start without it. A drop stops the run."
@@ -360,7 +382,7 @@ struct ConnectionSheetView: View {
             if network.mode == .encryptedDNS && network.isEncryptedDNSExperimental {
                 Text("Experimental until this phone completes three clean launches on Encrypted DNS. The tag clears itself.")
                     .font(.caption2)
-                    .foregroundStyle(Color(red: 0.78, green: 0.55, blue: 0.16))
+                    .foregroundStyle(ConsoleTheme.routeFallback)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -401,7 +423,7 @@ struct ConnectionSheetView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: network.dnsRotates ? "arrow.triangle.2.circlepath" : "network")
-                            .foregroundStyle(.teal)
+                            .foregroundStyle(ConsoleTheme.process)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(network.dnsRotates ? "Rotating" : network.dnsResolver.name)
                                 .font(.body)
@@ -461,7 +483,7 @@ struct ConnectionSheetView: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "waveform.path.ecg")
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(ConsoleTheme.process)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("DNS Stress Test")
                             .font(.body)
@@ -538,7 +560,7 @@ struct ConnectionSheetView: View {
                     if let socksPasteError {
                         Text(socksPasteError)
                             .font(.caption2)
-                            .foregroundStyle(Color(red: 0.72, green: 0.25, blue: 0.17))
+                            .foregroundStyle(ConsoleTheme.danger)
                     }
                     if let preview = socksPastePreview {
                         VStack(alignment: .leading, spacing: 4) {
@@ -748,7 +770,7 @@ struct ConnectionSheetView: View {
     private var mullvadProofRow: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: mullvadProofIsValid ? "checkmark.seal.fill" : "xmark.seal.fill")
-                .foregroundStyle(mullvadProofIsValid ? .teal : .secondary)
+                .foregroundStyle(mullvadProofIsValid ? ConsoleTheme.process : .secondary)
             if let proof = network.lastProof {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Exit: \(proof.exitLine)")
@@ -786,7 +808,7 @@ struct ConnectionSheetView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "globe.asia.australia.fill")
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(network.mullvadServer ?? "Automatic")
                         .font(.body)
@@ -887,7 +909,7 @@ struct ConnectionSheetView: View {
     private func actionLabel(icon: String, title: String, subtitle: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon)
-                .foregroundStyle(.teal)
+                .foregroundStyle(ConsoleTheme.process)
                 .frame(width: 26)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)

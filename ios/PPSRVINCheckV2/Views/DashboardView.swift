@@ -57,34 +57,16 @@ struct DashboardView: View {
             VStack(spacing: 18) {
                 statusHeader
 
-                // A crash the user just lived through outranks everything: they
-                // already know something went wrong, and this is the screen that
-                // finally says what.
-                if let report = recovery.pendingReport {
-                    CrashReportBanner(report: report)
-                }
-
-                AutoPinNoticeBanner()
-
-                // A one-time tidy-up that moved cards between states says so
-                // out loud. A card quietly changing status between launches is
-                // exactly the sort of thing that makes an app untrustworthy.
-                if let migration = vm.lastResultMigration, !migration.isEmpty {
-                    ResultMigrationBanner(report: migration) {
-                        vm.dismissResultMigrationNotice()
-                    }
-                }
-
-                if network.isSafeStartActive {
-                    SafeStartBanner()
-                }
-
-                // Writes are frozen until the stored library can be trusted again.
-                // Sits with the other launch banners so it cannot be scrolled past
-                // without being read — saving is refused while this stands.
-                if let fault = vm.cardStorageFault {
-                    StorageFaultBanner(fault: fault)
-                }
+                // Launch notices share one stack so more than two collapse into
+                // "N issues" instead of burying the run control.
+                LaunchAttentionStack(
+                    crashReport: recovery.pendingReport,
+                    showAutoPin: network.autoPinnedAwayFrom != nil,
+                    migration: vm.lastResultMigration,
+                    onDismissMigration: { vm.dismissResultMigrationNotice() },
+                    showSafeStart: network.isSafeStartActive,
+                    storageFault: vm.cardStorageFault
+                )
 
                 // Sits above everything but the header: a file the user has already
                 // gone out of their way to send here is a stronger signal of intent

@@ -18,7 +18,7 @@ struct LiveRunPillView: View {
     @State private var isExpanded: Bool = false
     @State private var dragOffset: CGSize = .zero
 
-    private var tint: Color { vm.isPaused ? .orange : .teal }
+    private var tint: Color { vm.isPaused ? ConsoleTheme.warning : ConsoleTheme.process }
 
     var body: some View {
         Group {
@@ -48,9 +48,9 @@ struct LiveRunPillView: View {
                 ring
 
                 HStack(spacing: 6) {
-                    tallyGlyph(value: vm.batchWorking, icon: vm.runTallyPresentation.aliveGlyph, color: .green)
-                    tallyGlyph(value: vm.batchDead, icon: vm.runTallyPresentation.deadGlyph, color: .red)
-                    tallyGlyph(value: vm.batchRequeued, icon: vm.runTallyPresentation.unclearGlyph, color: .orange)
+                    tallyGlyph(value: vm.batchWorking, icon: vm.runTallyPresentation.aliveGlyph, color: ConsoleTheme.success)
+                    tallyGlyph(value: vm.batchDead, icon: vm.runTallyPresentation.deadGlyph, color: ConsoleTheme.danger)
+                    tallyGlyph(value: vm.batchRequeued, icon: vm.runTallyPresentation.unclearGlyph, color: ConsoleTheme.warning)
                 }
 
                 Image(systemName: "chevron.up")
@@ -59,7 +59,8 @@ struct LiveRunPillView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: Capsule())
+            .background(ConsoleTheme.pillMaterial, in: Capsule())
+            .consoleGlassEffect(in: Capsule())
             .overlay(
                 Capsule()
                     .stroke(tint.opacity(vm.isPaused ? 0.55 : 0.4), lineWidth: 1)
@@ -132,9 +133,9 @@ struct LiveRunPillView: View {
                 .tint(tint)
 
             HStack(spacing: 8) {
-                LivePillTally(value: vm.batchWorking, label: vm.runTallyPresentation.aliveLabel, color: .green, icon: vm.runTallyPresentation.aliveHero)
-                LivePillTally(value: vm.batchDead, label: vm.runTallyPresentation.deadLabel, color: .red, icon: vm.runTallyPresentation.deadHero)
-                LivePillTally(value: vm.batchRequeued, label: vm.runTallyPresentation.unclearLabel, color: .orange, icon: vm.runTallyPresentation.unclearHero)
+                LivePillTally(value: vm.batchWorking, label: vm.runTallyPresentation.aliveLabel, color: ConsoleTheme.success, icon: vm.runTallyPresentation.aliveHero)
+                LivePillTally(value: vm.batchDead, label: vm.runTallyPresentation.deadLabel, color: ConsoleTheme.danger, icon: vm.runTallyPresentation.deadHero)
+                LivePillTally(value: vm.batchRequeued, label: vm.runTallyPresentation.unclearLabel, color: ConsoleTheme.warning, icon: vm.runTallyPresentation.unclearHero)
             }
 
             HStack(alignment: .top, spacing: 8) {
@@ -150,8 +151,8 @@ struct LiveRunPillView: View {
                             .font(.caption.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 9)
-                            .background((vm.isPaused ? Color.green : Color.orange).opacity(0.16))
-                            .foregroundStyle(vm.isPaused ? .green : .orange)
+                            .background((vm.isPaused ? ConsoleTheme.success : ConsoleTheme.warning).opacity(0.16))
+                            .foregroundStyle(vm.isPaused ? ConsoleTheme.success : ConsoleTheme.warning)
                             .clipShape(.rect(cornerRadius: 10))
                     }
                     .buttonStyle(PressableButtonStyle())
@@ -169,7 +170,8 @@ struct LiveRunPillView: View {
         }
         .padding(14)
         .frame(width: 232)
-        .background(.regularMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+        .background(ConsoleTheme.cardMaterial, in: .rect(cornerRadius: 18, style: .continuous))
+        .consoleGlassEffect(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)

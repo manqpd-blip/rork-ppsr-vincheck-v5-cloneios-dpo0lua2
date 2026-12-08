@@ -1,7 +1,99 @@
 import SwiftUI
+import UIKit
 
-private let warningAmber = Color(red: 0.78, green: 0.55, blue: 0.16)
-private let deepTeal = Color(red: 0.16, green: 0.30, blue: 0.29)
+/// Collapses the launch-attention stack into one disclosure when more than two
+/// notices would otherwise bury the run control.
+struct LaunchAttentionStack: View {
+    let crashReport: CrashReport?
+    let showAutoPin: Bool
+    let migration: CardResultMigrationReport?
+    let onDismissMigration: () -> Void
+    let showSafeStart: Bool
+    let storageFault: CardStorageFault?
+
+    @State private var isExpanded: Bool = false
+
+    private var issueCount: Int {
+        var count = 0
+        if crashReport != nil { count += 1 }
+        if showAutoPin { count += 1 }
+        if let migration, !migration.isEmpty { count += 1 }
+        if showSafeStart { count += 1 }
+        if storageFault != nil { count += 1 }
+        return count
+    }
+
+    var body: some View {
+        if issueCount == 0 {
+            EmptyView()
+        } else if issueCount > 2 && !isExpanded {
+            disclosureChip
+        } else {
+            VStack(spacing: 12) {
+                banners
+                if issueCount > 2 {
+                    Button("Show less") {
+                        withAnimation(.snappy) { isExpanded = false }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ConsoleTheme.process)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }
+        }
+    }
+
+    private var disclosureChip: some View {
+        Button {
+            withAnimation(.snappy) { isExpanded = true }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(ConsoleTheme.warning)
+                Text("\(issueCount) issues")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+                Text("Show")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ConsoleTheme.process)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(14)
+            .background(ConsoleTheme.warning.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(ConsoleTheme.warning.opacity(0.35), lineWidth: 1)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(issueCount) launch issues")
+        .accessibilityHint("Shows each notice")
+    }
+
+    @ViewBuilder
+    private var banners: some View {
+        // Priority order: crash → storage fault → auto-pin → safe-start → migration.
+        if let crashReport {
+            CrashReportBanner(report: crashReport)
+        }
+        if let storageFault {
+            StorageFaultBanner(fault: storageFault)
+        }
+        if showAutoPin {
+            AutoPinNoticeBanner()
+        }
+        if showSafeStart {
+            SafeStartBanner()
+        }
+        if let migration, !migration.isEmpty {
+            ResultMigrationBanner(report: migration, onDismiss: onDismissMigration)
+        }
+    }
+}
 
 /// Shown once, after a launch that follows a crash.
 ///
@@ -18,7 +110,7 @@ struct CrashReportBanner: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "bolt.trianglebadge.exclamationmark.fill")
                     .font(.title3)
-                    .foregroundStyle(warningAmber)
+                    .foregroundStyle(ConsoleTheme.warning)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("The app closed unexpectedly")
                         .font(.subheadline.weight(.semibold))
@@ -39,7 +131,7 @@ struct CrashReportBanner: View {
                         .padding(.vertical, 10)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(deepTeal)
+                .tint(ConsoleTheme.routePreferred)
 
                 Button {
                     recovery.acknowledgePendingReport()
@@ -54,10 +146,10 @@ struct CrashReportBanner: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(warningAmber.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+        .background(ConsoleTheme.warning.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(warningAmber.opacity(0.35), lineWidth: 1)
+                .strokeBorder(ConsoleTheme.warning.opacity(0.35), lineWidth: 1)
         }
         .sensoryFeedback(.success, trigger: hasCopied)
         .accessibilityElement(children: .combine)
@@ -86,7 +178,7 @@ struct ResultMigrationBanner: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "checkmark.shield.fill")
                     .font(.title3)
-                    .foregroundStyle(deepTeal)
+                    .foregroundStyle(ConsoleTheme.routePreferred)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Only PPSR decides a card now")
                         .font(.subheadline.weight(.semibold))
@@ -106,14 +198,14 @@ struct ResultMigrationBanner: View {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent)
-            .tint(deepTeal)
+            .tint(ConsoleTheme.routePreferred)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(deepTeal.opacity(0.10), in: .rect(cornerRadius: 14, style: .continuous))
+        .background(ConsoleTheme.routePreferred.opacity(0.10), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(deepTeal.opacity(0.30), lineWidth: 1)
+                .strokeBorder(ConsoleTheme.routePreferred.opacity(0.30), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Only PPSR decides a card now. \(detail)")
@@ -141,7 +233,7 @@ struct StorageFaultBanner: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "externaldrive.badge.exclamationmark")
                     .font(.title3)
-                    .foregroundStyle(Color(red: 0.72, green: 0.22, blue: 0.18))
+                    .foregroundStyle(ConsoleTheme.danger)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Card saving is paused")
                         .font(.subheadline.weight(.semibold))
@@ -154,10 +246,10 @@ struct StorageFaultBanner: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.72, green: 0.22, blue: 0.18).opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+        .background(ConsoleTheme.danger.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(red: 0.72, green: 0.22, blue: 0.18).opacity(0.35), lineWidth: 1)
+                .strokeBorder(ConsoleTheme.danger.opacity(0.35), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Card saving is paused. \(fault.message)")
@@ -174,7 +266,7 @@ struct AutoPinNoticeBanner: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "shield.lefthalf.filled.badge.checkmark")
                         .font(.title3)
-                        .foregroundStyle(deepTeal)
+                        .foregroundStyle(ConsoleTheme.routePreferred)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Switched to Direct")
                             .font(.subheadline.weight(.semibold))
@@ -194,7 +286,7 @@ struct AutoPinNoticeBanner: View {
                             .padding(.vertical, 10)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(deepTeal)
+                    .tint(ConsoleTheme.routePreferred)
 
                     Button {
                         network.dismissAutoPinNotice()
@@ -209,10 +301,10 @@ struct AutoPinNoticeBanner: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(deepTeal.opacity(0.10), in: .rect(cornerRadius: 14, style: .continuous))
+            .background(ConsoleTheme.routePreferred.opacity(0.10), in: .rect(cornerRadius: 14, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(deepTeal.opacity(0.30), lineWidth: 1)
+                    .strokeBorder(ConsoleTheme.routePreferred.opacity(0.30), lineWidth: 1)
             }
             .accessibilityElement(children: .combine)
         }

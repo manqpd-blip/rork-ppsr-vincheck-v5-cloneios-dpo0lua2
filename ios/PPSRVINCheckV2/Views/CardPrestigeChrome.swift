@@ -26,6 +26,9 @@ struct CardPrestigeRowBackground: View {
     let prestige: CardPrestige
     let cardID: String
 
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @AppStorage(ConsoleTheme.prestigeAnimationsStorageKey) private var prestigeAnimationsEnabled: Bool = false
+
     @State private var isVisible: Bool = false
     @State private var igniteBurst: Bool = false
 
@@ -38,7 +41,7 @@ struct CardPrestigeRowBackground: View {
                 diamondPlate
             case .onFire:
                 diamondPlate
-                if isVisible {
+                if isVisible && animationsAllowed {
                     FlameBorder(burst: igniteBurst)
                 }
             }
@@ -51,6 +54,11 @@ struct CardPrestigeRowBackground: View {
             isVisible = false
             igniteBurst = false
         }
+    }
+
+    /// Motion runs only when the operator opted in and Reduce Motion is off.
+    private var animationsAllowed: Bool {
+        prestigeAnimationsEnabled && !accessibilityReduceMotion && !isAnimationPausedForScreenshot
     }
 
     private var isAnimationPausedForScreenshot: Bool {
@@ -73,9 +81,9 @@ struct CardPrestigeRowBackground: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            if isVisible {
-                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isVisible || isAnimationPausedForScreenshot)) { timeline in
-                    let t = isAnimationPausedForScreenshot ? 1.25 : timeline.date.timeIntervalSinceReferenceDate
+            if isVisible && animationsAllowed {
+                TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isVisible || !animationsAllowed)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
                     let travel = CGFloat((sin(t * 0.7) + 1) / 2)
                     LinearGradient(
                         colors: [
@@ -88,6 +96,18 @@ struct CardPrestigeRowBackground: View {
                     )
                     .blendMode(.plusLighter)
                 }
+            } else if isVisible {
+                // Static sheen when animations are off — still reads as diamond.
+                LinearGradient(
+                    colors: [
+                        .white.opacity(0),
+                        .white.opacity(0.28),
+                        .white.opacity(0),
+                    ],
+                    startPoint: UnitPoint(x: 0.2, y: 0),
+                    endPoint: UnitPoint(x: 0.8, y: 1)
+                )
+                .blendMode(.plusLighter)
             }
         }
         .overlay {
@@ -95,11 +115,11 @@ struct CardPrestigeRowBackground: View {
                 .strokeBorder(CardPrestigePalette.diamondDeep.opacity(0.55), lineWidth: 1.4)
         }
         .scaleEffect(igniteBurst ? 1.03 : 1)
-        .animation(.spring(response: 0.38, dampingFraction: 0.52), value: igniteBurst)
+        .animation(animationsAllowed ? .spring(response: 0.38, dampingFraction: 0.52) : nil, value: igniteBurst)
     }
 
     private func maybeIgnite() {
-        guard !isAnimationPausedForScreenshot else { return }
+        guard animationsAllowed else { return }
         guard prestige == .onFire else { return }
         guard !CardFireRevealStore.hasPlayed(id: cardID) else { return }
         CardFireRevealStore.markPlayed(id: cardID)
@@ -116,6 +136,9 @@ struct CardPrestigeRowBackground: View {
 struct FlameBorder: View {
     let burst: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @AppStorage(ConsoleTheme.prestigeAnimationsStorageKey) private var prestigeAnimationsEnabled: Bool = false
+
     private var isAnimationPausedForScreenshot: Bool {
         #if DEBUG && targetEnvironment(simulator)
         if ScreenshotMode.isAppStoreScenario {
@@ -125,11 +148,15 @@ struct FlameBorder: View {
         return false
     }
 
+    private var animationsAllowed: Bool {
+        prestigeAnimationsEnabled && !accessibilityReduceMotion && !isAnimationPausedForScreenshot
+    }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: isAnimationPausedForScreenshot)) { timeline in
-            let t = isAnimationPausedForScreenshot ? 1.25 : timeline.date.timeIntervalSinceReferenceDate
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !animationsAllowed)) { timeline in
+            let t = animationsAllowed ? timeline.date.timeIntervalSinceReferenceDate : 1.25
             Canvas { context, size in
-                drawFlames(context: context, size: size, time: t, burst: burst)
+                drawFlames(context: context, size: size, time: t, burst: burst && animationsAllowed)
             }
         }
         .allowsHitTesting(false)

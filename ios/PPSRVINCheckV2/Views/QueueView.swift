@@ -112,7 +112,7 @@ struct QueueView: View {
             }
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
-            .background(isSelected ? Color.teal : Color.primary.opacity(0.05), in: Capsule())
+            .background(isSelected ? ConsoleTheme.process : Color.primary.opacity(0.05), in: Capsule())
             .foregroundStyle(isSelected ? .white : .secondary)
         }
         .buttonStyle(.plain)
@@ -124,7 +124,7 @@ struct QueueView: View {
     private var waveSection: some View {
         Section {
             ForEach(vm.thisWaveCards) { card in
-                queueRow(card, accent: .teal)
+                queueRow(card, accent: ConsoleTheme.process)
             }
         } header: {
             Text("This wave · \(vm.thisWaveCards.count)")
@@ -154,7 +154,7 @@ struct QueueView: View {
     private var manualSection: some View {
         Section {
             ForEach(vm.orderedQueue) { card in
-                queueRow(card, accent: .teal)
+                queueRow(card, accent: ConsoleTheme.process)
             }
             .onMove { offsets, destination in
                 vm.moveQueueCards(from: offsets, to: destination)
@@ -227,7 +227,7 @@ struct QueueView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 14)
                 .background(
-                    canStart ? AnyShapeStyle(Color.teal.gradient) : AnyShapeStyle(Color(.tertiarySystemFill)),
+                    canStart ? AnyShapeStyle(ConsoleTheme.processGradient) : AnyShapeStyle(Color(.tertiarySystemFill)),
                     in: .rect(cornerRadius: 14)
                 )
                 .foregroundStyle(canStart ? AnyShapeStyle(Color.white) : AnyShapeStyle(Color.secondary))
@@ -321,7 +321,7 @@ private struct QueueMixDiagram: View {
         }
         return tallies
             .map { key, value in
-                MixSlice(id: key, label: key, icon: nil, tint: .teal, wave: value.wave, waiting: value.waiting)
+                MixSlice(id: key, label: key, icon: nil, tint: ConsoleTheme.process, wave: value.wave, waiting: value.waiting)
             }
             .sorted { lhs, rhs in
                 if lhs.total != rhs.total { return lhs.total > rhs.total }
@@ -416,7 +416,7 @@ private struct QueueMixDiagram: View {
             HStack(spacing: 10) {
                 Text("\(slice.wave)")
                     .font(.caption.monospacedDigit().weight(.bold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                     .frame(minWidth: 16, alignment: .trailing)
                 Text("\(slice.waiting)")
                     .font(.caption.monospacedDigit())
@@ -484,7 +484,7 @@ private struct QueueCardRow: View {
                 if !card.combinedTallyText.isEmpty {
                     Text(card.combinedTallyText)
                         .font(.caption2.bold())
-                        .foregroundStyle(card.combinedSuccessCount > 0 ? .green : .red)
+                        .foregroundStyle(card.combinedSuccessCount > 0 ? ConsoleTheme.success : ConsoleTheme.danger)
                         .lineLimit(1)
                 }
 

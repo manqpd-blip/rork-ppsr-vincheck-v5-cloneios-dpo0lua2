@@ -37,7 +37,7 @@ struct SettingsView: View {
                     showRemovedCards: $showRemovedCards
                 )
             }
-            if matchesSearch(["notch", "pill", "automation", "browser", "identity", "appearance", "zoom", "tracking", "lock screen"]) {
+            if matchesSearch(["notch", "pill", "automation", "browser", "identity", "appearance", "zoom", "tracking", "lock screen", "prestige", "diamond", "fire", "animation"]) {
                 SettingsNotchSection(vm: vm, zoom: zoom, identity: identity, protection: protection)
             }
             if matchesSearch(["activity", "diagnostics", "screenshot", "debug", "crash", "capture", "verdict"]) {

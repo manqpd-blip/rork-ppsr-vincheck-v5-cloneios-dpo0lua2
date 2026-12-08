@@ -9,7 +9,7 @@ struct SafeStartBanner: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.shield.fill")
                     .font(.title3)
-                    .foregroundStyle(Color(red: 0.78, green: 0.55, blue: 0.16))
+                    .foregroundStyle(ConsoleTheme.warning)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Opened on Direct")
                         .font(.subheadline.weight(.semibold))
@@ -28,14 +28,14 @@ struct SafeStartBanner: View {
                     .padding(.vertical, 10)
             }
             .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.16, green: 0.30, blue: 0.29))
+            .tint(ConsoleTheme.routePreferred)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(red: 0.78, green: 0.55, blue: 0.16).opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+        .background(ConsoleTheme.warning.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color(red: 0.78, green: 0.55, blue: 0.16).opacity(0.35), lineWidth: 1)
+                .strokeBorder(ConsoleTheme.warning.opacity(0.35), lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
     }

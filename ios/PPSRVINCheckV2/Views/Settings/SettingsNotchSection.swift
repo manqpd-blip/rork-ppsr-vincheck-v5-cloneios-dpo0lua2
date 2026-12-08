@@ -6,6 +6,7 @@ struct SettingsNotchSection: View {
     @Bindable var zoom: PageZoomSettings
     @Bindable var identity: BrowserIdentitySettings
     @Bindable var protection: TrackingProtectionSettings
+    @AppStorage(ConsoleTheme.prestigeAnimationsStorageKey) private var prestigeAnimationsEnabled: Bool = false
 
     var body: some View {
         automationSection
@@ -309,16 +310,33 @@ struct SettingsNotchSection: View {
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "paintbrush.fill")
-                        .foregroundStyle(.purple)
+                        .foregroundStyle(ConsoleTheme.process)
                     Text("Appearance")
                 }
             }
+
+            Toggle(isOn: $prestigeAnimationsEnabled) {
+                HStack(spacing: 10) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(ConsoleTheme.process)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Prestige Animations")
+                            .font(.body)
+                        Text("Diamond shimmer and fire motion on earned cards")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .tint(ConsoleTheme.process)
+            .sensoryFeedback(.selection, trigger: prestigeAnimationsEnabled)
         } header: {
             Text("Appearance")
         } footer: {
-            Text("Choose between system, light, or dark theme.")
+            Text("Prestige animations stay off by default so the console stays calm. Reduce Motion also pauses them.")
         }
     }
+
     private func pillToggle(
         title: String,
         detail: String,
