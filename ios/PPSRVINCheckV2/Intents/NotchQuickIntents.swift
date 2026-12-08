@@ -105,6 +105,15 @@ nonisolated enum NotchQuickStore {
         defaults?.set(data, forKey: key)
     }
 
+    /// Drops card lines from App Group storage (called on lock).
+    static func clearCardLines() {
+        var state = current
+        state.newestLine = ""
+        state.visibleLine = ""
+        state.brand = nil
+        set(state)
+    }
+
     /// Records whether the pill is up without disturbing the card figures.
     static func setStandbyRaised(_ isRaised: Bool) {
         var state = current
@@ -189,7 +198,7 @@ nonisolated struct CopyNewestCardIntent: AppIntent, LiveActivityStartingIntent {
         UIPasteboard.general.string = state.newestLine
 
         // Raised here rather than through the app's controller, which does not
-        // exist in this process. `newestLine` is the unmasked line — the same value
+        // exist in this process. `newestLine` is cleared on lock; while unlocked it is
         // just put on the clipboard — so the pill shows exactly what was copied.
         ClipboardWatch.record(UIPasteboard.general.changeCount)
         await CopiedCardActivity.raise(line: state.newestLine)

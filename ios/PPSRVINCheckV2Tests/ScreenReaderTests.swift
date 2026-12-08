@@ -16,7 +16,7 @@ import Foundation
 struct ScreenReaderPolicyTests {
     /// A fresh install behaves exactly as the app did before these switches existed.
     @Test func theDefaultLeavesTodaysBehaviourAlone() {
-        #expect(ScreenReaderPolicy.default.allowsCloudTier)
+        #expect(!ScreenReaderPolicy.default.allowsCloudTier)
         #expect(ScreenReaderPolicy.default.confirmsRepairedNumber)
     }
 
@@ -39,7 +39,8 @@ struct ScreenReaderPolicyTests {
     /// On, the cloud is last rather than merely present.
     @Test func theCloudTierIsAlwaysTheLastResort() {
         let tiers = ScreenReaderPolicy.default.permittedTiers
-        #expect(tiers.last == .cloudVision)
+        #expect(!tiers.contains(.cloudVision))
+        #expect(ScreenReaderPolicy(allowsCloudTier: true, confirmsRepairedNumber: true).permittedTiers.last == .cloudVision)
         #expect(tiers.count == 3)
         // Everything before it stays on the phone.
         #expect(tiers.dropLast().allSatisfy { !$0.leftTheDevice })

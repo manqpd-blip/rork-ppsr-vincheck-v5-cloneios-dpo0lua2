@@ -333,8 +333,17 @@ final class PersistenceService {
         // instead of being mistaken for no cards at all.
         backUpCurrentLibrary()
 
+        let sealed: Data
+        do {
+            sealed = try CardVault.seal(encoded.data)
+        } catch {
+            AppLog.failure(AppLog.persistence, "Card library seal failed", error: error)
+            lastWriteFailure = "The card library could not be sealed for storage."
+            return
+        }
+
         if let url = cardsFileURL(creatingDirectory: true),
-           (try? encoded.data.write(to: url, options: .atomic)) != nil {
+           (try? sealed.write(to: url, options: .atomic)) != nil {
             // The file is the record now, so the plist copy is dead weight —
             // several megabytes read into memory at every launch.
             UserDefaults.standard.removeObject(forKey: cardsStorageKey)
@@ -360,6 +369,8 @@ final class PersistenceService {
 
     /// Set when the library could not be written, so the app can say so rather
     /// than carrying on as if it had saved.
+    /// SAFETY: published from a single detached writer generation at a time;
+    /// readers only display the string on the main actor after save returns.
     nonisolated(unsafe) private(set) static var lastWriteFailure: String?
 
     /// Drops the whole-library blob an early build pushed to iCloud.
@@ -595,12 +606,23 @@ final class PersistenceService {
     private nonisolated static func storedCardData() -> Data? {
         if let url = cardsFileURL(creatingDirectory: false),
            let data = try? Data(contentsOf: url) {
-            return data
+            do {
+                return try CardVault.open(data)
+            } catch {
+                AppLog.failure(AppLog.persistence, "Card library open failed", error: error)
+                return nil
+            }
         }
         if let data = UserDefaults.standard.data(forKey: cardsStorageKey) {
+            // Legacy plaintext plist — accepted once; next save re-seals to file.
             return data
         }
-        return NSUbiquitousKeyValueStore.default.data(forKey: legacyCloudCardsKey)
+        // Legacy iCloud KVS blob deliberately ignored: it may hold plaintext CHD.
+        // clearLegacyCloudLibrary() still runs after a successful sealed write.
+        if NSUbiquitousKeyValueStore.default.data(forKey: legacyCloudCardsKey) != nil {
+            AppLog.security.warning("Ignoring legacy iCloud card blob; will clear after next sealed save")
+        }
+        return nil
     }
 
     private static func decode(_ array: [[String: Any]]) -> [TestCard] {

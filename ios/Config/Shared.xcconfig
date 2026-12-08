@@ -1,0 +1,22 @@
+// Shared Swift 6.2+ baseline for all PPSRVINCheckV2 targets.
+// Source of truth for language/concurrency; target overlays keep bundle IDs.
+// Local signing: copy Local.xcconfig.example → Local.xcconfig (gitignored).
+
+#include? "Local.xcconfig"
+
+IPHONEOS_DEPLOYMENT_TARGET = 26.0
+MARKETING_VERSION = 7.0.0
+CURRENT_PROJECT_VERSION = 16
+
+// Empty by default; set PPSR_DEVELOPMENT_TEAM in Local.xcconfig.
+DEVELOPMENT_TEAM = $(PPSR_DEVELOPMENT_TEAM)
+PPSR_DEVELOPMENT_TEAM =
+
+SWIFT_VERSION = 6.2
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
+
+TARGETED_DEVICE_FAMILY = 1,2
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+CLANG_ENABLE_MODULES = YES

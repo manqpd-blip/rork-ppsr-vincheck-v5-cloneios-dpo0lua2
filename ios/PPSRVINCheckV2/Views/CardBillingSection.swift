@@ -226,7 +226,9 @@ struct CardBillingSection: View {
         withAnimation(.snappy) { isEditing = true }
         if let field {
             // The row has to exist before it can take focus.
-            DispatchQueue.main.async { focusedField = field }
+            Task { @MainActor in
+                focusedField = field
+            }
         }
     }
 

@@ -36,8 +36,17 @@ final class TokenisationRecordStore {
 
     func load() -> [TokenisationRecord] {
         guard let url = fileURL,
-              let data = try? Data(contentsOf: url),
-              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+              let raw = try? Data(contentsOf: url) else {
+            return []
+        }
+        let data: Data
+        do {
+            data = try CardVault.open(raw)
+        } catch {
+            AppLog.failure(AppLog.persistence, "TokenisationRecordStore open failed", error: error)
+            return []
+        }
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             return []
         }
         // Decoded one row at a time, so a single unreadable entry cannot take
@@ -82,12 +91,25 @@ final class TokenisationRecordStore {
 
     private func save(_ records: [TokenisationRecord]) {
         let rows = records.map { $0.storageDictionary() }
-        guard let data = try? JSONSerialization.data(withJSONObject: rows),
-              let url = fileURL else { return }
+        guard let plain = try? JSONSerialization.data(withJSONObject: rows),
+              let url = fileURL else {
+            AppLog.failure(AppLog.persistence, "TokenisationRecordStore encode failed")
+            return
+        }
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                AppLog.failure(AppLog.persistence, "TokenisationRecordStore mkdir failed", error: error)
+                return
+            }
         }
-        try? data.write(to: url, options: .atomic)
+        do {
+            let sealed = try CardVault.seal(plain)
+            try sealed.write(to: url, options: .atomic)
+        } catch {
+            AppLog.failure(AppLog.persistence, "TokenisationRecordStore seal/write failed", error: error)
+        }
     }
 }

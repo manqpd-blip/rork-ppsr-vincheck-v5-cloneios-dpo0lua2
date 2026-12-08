@@ -59,7 +59,7 @@ nonisolated enum NetworkSecretStore {
 
         var insert = query
         insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        insert[kSecAttrAccessible as String] = KeychainAccessibility.standard
         return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
     }
 

@@ -129,12 +129,12 @@ nonisolated struct PayWayExchange: Identifiable, Sendable, Codable, Equatable {
             routeLabel: routeLabel,
             pass: pass,
             method: method,
-            url: PayWayRedaction.foldToken(in: url, token: token),
+            url: PayWayRedaction.sanitize(url, token: token),
             requestHeaders: PayWayRedaction.headers(requestHeaders, token: token),
-            requestBody: requestBody.map { PayWayRedaction.foldToken(in: $0, token: token) },
+            requestBody: requestBody.map { PayWayRedaction.sanitize($0, token: token) },
             status: status,
             responseHeaders: PayWayRedaction.headers(responseHeaders, token: token),
-            responseBody: responseBody.map { PayWayRedaction.foldToken(in: $0, token: token) },
+            responseBody: responseBody.map { PayWayRedaction.sanitize($0, token: token) },
             responseBytes: responseBytes,
             timing: timing,
             protocolName: protocolName,
@@ -156,32 +156,38 @@ nonisolated struct PayWayExchange: Identifiable, Sendable, Codable, Equatable {
     }
 }
 
-/// Folds the live session token out of a recorded exchange, and nothing else.
+/// Folds live session tokens and cardholder data out of exported exchanges.
 ///
-/// **This used to remove card data and no longer does, deliberately.** It hid
-/// the card number, the security code, the cardholder name and every field
-/// whose name merely resembled one of those — which meant the one report whose
-/// entire purpose is showing what was sent to the biller showed `[removed]`
-/// exactly where the answer was. A refused field cannot be diagnosed from a
-/// report that blanks the field. These are the user's own cards, going to the
-/// user's own biller, read on the user's own phone, so the report now carries
-/// them whole.
-///
-/// The scope token is still folded away, and not for privacy: it is a live
-/// handle on an open payment session, and an export is a file that gets mailed
-/// around. A token in one is a session a stranger could resume. It is replaced
-/// rather than deleted so the report still shows where it appeared.
+/// Exports are shared files. Scope tokens remain live handles; PANs/CVVs must
+/// never leave the device in plaintext. Placeholders keep field presence visible
+/// for diagnostics without shipping CHD.
 nonisolated enum PayWayRedaction {
     /// What a folded session token reads as in a report.
     static let tokenPlaceholder = "{scope-token}"
+    static let panPlaceholder = "{card-number}"
+    static let cvvPlaceholder = "{security-code}"
 
-    /// Header values, with any session token folded away.
+    private static let sensitiveHeaderNames: Set<String> = [
+        "cardnumber", "card_number", "pan", "cvv", "cvc", "cvn",
+        "securitycode", "security_code", "cardholdername", "cardholder_name",
+    ]
+
+    /// Header values, with session tokens and CHD folded away.
     static func headers(_ headers: [String: String], token: String?) -> [String: String] {
         var folded: [String: String] = [:]
         for (name, value) in headers {
-            folded[name] = foldToken(in: value, token: token)
+            if sensitiveHeaderNames.contains(name.lowercased().replacingOccurrences(of: "-", with: "")) {
+                folded[name] = name.lowercased().contains("cardholder") ? "{cardholder}" : panPlaceholder
+                continue
+            }
+            folded[name] = sanitize(value, token: token)
         }
         return folded
+    }
+
+    /// Token fold + CHD redaction for free text.
+    static func sanitize(_ text: String, token: String?) -> String {
+        redactCardData(in: foldToken(in: text, token: token))
     }
 
     /// A URL, a body, or any other free text, with the session token folded.
@@ -191,5 +197,66 @@ nonisolated enum PayWayRedaction {
         // the very bodies the report exists to carry.
         guard let token, token.count >= 6 else { return text }
         return text.replacingOccurrences(of: token, with: tokenPlaceholder)
+    }
+
+    /// Masks digit runs that look like PANs in free text / JSON bodies.
+    static func redactCardData(in text: String) -> String {
+        var out = ""
+        out.reserveCapacity(text.count)
+        var i = text.startIndex
+        while i < text.endIndex {
+            if text[i].isNumber {
+                var j = i
+                var count = 0
+                while j < text.endIndex, text[j].isNumber {
+                    j = text.index(after: j)
+                    count += 1
+                }
+                if (13...19).contains(count) {
+                    out.append(panPlaceholder)
+                } else {
+                    out.append(contentsOf: text[i..<j])
+                }
+                i = j
+            } else {
+                out.append(text[i])
+                i = text.index(after: i)
+            }
+        }
+        // Common JSON CVV key shapes.
+        for key in ["\"cvv\"", "\"cvc\"", "\"cvn\"", "\"securityCode\""] {
+            out = replaceJSONStringValue(in: out, key: key, with: cvvPlaceholder)
+        }
+        return out
+    }
+
+    private static func replaceJSONStringValue(in text: String, key: String, with placeholder: String) -> String {
+        var result = text
+        var searchStart = result.startIndex
+        while let keyRange = result.range(of: key, options: .caseInsensitive, range: searchStart..<result.endIndex) {
+            guard let colon = result[keyRange.upperBound...].firstIndex(of: ":") else {
+                searchStart = keyRange.upperBound
+                continue
+            }
+            var cursor = result.index(after: colon)
+            while cursor < result.endIndex, result[cursor].isWhitespace { cursor = result.index(after: cursor) }
+            guard cursor < result.endIndex, result[cursor] == "\"" else {
+                searchStart = keyRange.upperBound
+                continue
+            }
+            let valueStart = result.index(after: cursor)
+            guard let valueEnd = result[valueStart...].firstIndex(of: "\"") else {
+                searchStart = keyRange.upperBound
+                continue
+            }
+            let value = result[valueStart..<valueEnd]
+            if value.count == 3 || value.count == 4, value.allSatisfy(\.isNumber) {
+                result.replaceSubrange(valueStart..<valueEnd, with: placeholder)
+                searchStart = result.index(valueStart, offsetBy: placeholder.count, limitedBy: result.endIndex) ?? result.endIndex
+            } else {
+                searchStart = valueEnd
+            }
+        }
+        return result
     }
 }

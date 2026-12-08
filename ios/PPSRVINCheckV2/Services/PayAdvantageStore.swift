@@ -118,11 +118,19 @@ nonisolated enum PayAdvantageStore {
 
     // MARK: - Keychain login
 
-    static var alias: String { load(account: "alias") ?? prefilledAlias }
+    static var alias: String { load(account: "alias") ?? debugPrefill(prefilledAlias) }
 
-    static var username: String { load(account: "username") ?? prefilledUsername }
+    static var username: String { load(account: "username") ?? debugPrefill(prefilledUsername) }
 
-    static var password: String { load(account: "password") ?? prefilledPassword }
+    static var password: String { load(account: "password") ?? debugPrefill(prefilledPassword) }
+
+    private static func debugPrefill(_ value: String) -> String {
+        #if DEBUG
+        value
+        #else
+        ""
+        #endif
+    }
 
     static var credentials: PayAdvantageCredentials {
         PayAdvantageCredentials(alias: alias, username: username, password: password)
@@ -206,7 +214,7 @@ nonisolated enum PayAdvantageStore {
 
         var insert = query
         insert[kSecValueData as String] = data
-        insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        insert[kSecAttrAccessible as String] = KeychainAccessibility.standard
         return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
     }
 

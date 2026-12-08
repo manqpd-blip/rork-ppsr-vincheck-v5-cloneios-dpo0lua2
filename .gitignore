@@ -1,6 +1,34 @@
+# Native iOS / Xcode
+DerivedData/
+.build/
+*.xcuserstate
+*.xcuserdata/
+xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+timeline.xctimeline
+playground.xcworkspace
+
+# Local signing override (see ios/Config/Local.xcconfig.example)
+ios/Config/Local.xcconfig
+
+# Secrets / env
 .env
-node_modules
-.rork
+.env.*
+
+# OS / Python
 .DS_Store
 **/__pycache__/
 *.pyc
+
+# Tooling leftovers (legacy Expo/RN — keep ignored if present)
+node_modules/
+.expo/
+.rork/
+android/
+package.json
+package-lock.json
+yarn.lock

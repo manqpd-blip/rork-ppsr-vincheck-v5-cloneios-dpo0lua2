@@ -1,0 +1,17 @@
+#include "Shared.xcconfig"
+
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+
+PRODUCT_BUNDLE_IDENTIFIER = app.rork.dpo0lua2a89t29e11i0c8.ppsrvincheck.ppsrrunwidget
+PRODUCT_NAME = $(TARGET_NAME)
+CODE_SIGN_ENTITLEMENTS = PPSRRunWidget/PPSRRunWidget.entitlements
+CODE_SIGN_STYLE = Automatic
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = PPSRRunWidget/Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+SKIP_INSTALL = YES
+STRING_CATALOG_GENERATE_SYMBOLS = NO
+SWIFT_EMIT_LOC_STRINGS = YES
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/Frameworks @executable_path/../../Frameworks
