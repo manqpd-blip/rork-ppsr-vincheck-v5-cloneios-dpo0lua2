@@ -205,6 +205,7 @@ nonisolated struct BINProvider: Sendable {
             guard let first = data.first, first == 0x7B || first == 0x5B else { return nil }
             return data
         } catch {
+            AppLog.failure(AppLog.network, "BIN provider request failed", error: error)
             return nil
         }
     }

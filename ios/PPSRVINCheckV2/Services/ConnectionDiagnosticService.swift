@@ -222,14 +222,19 @@ final class ConnectionDiagnosticService {
         case .direct, .mullvad:
             currentStepName = "System DNS"
             let stopwatch = Stopwatch()
-            let addresses = await SystemDNS.resolve(hostname: targetHost)
-            systemDNSAddresses = addresses
-            guard !addresses.isEmpty else {
+            switch await SystemDNS.resolveResult(hostname: targetHost) {
+            case .failed:
+                systemDNSAddresses = []
                 return DiagnosticStep(name: "System DNS", status: .failed, detail: "The active system route cannot resolve \(targetHost)")
+            case .resolved(let addresses):
+                systemDNSAddresses = addresses
+                guard !addresses.isEmpty else {
+                    return DiagnosticStep(name: "System DNS", status: .failed, detail: "System DNS answered for \(targetHost) with no addresses")
+                }
+                let preview = addresses.prefix(3).joined(separator: ", ")
+                let suffix = addresses.count > 3 ? " (+\(addresses.count - 3) more)" : ""
+                return DiagnosticStep(name: "System DNS", status: .passed, detail: "Resolved \(targetHost) → \(preview)\(suffix)", latencyMs: stopwatch.elapsedMs)
             }
-            let preview = addresses.prefix(3).joined(separator: ", ")
-            let suffix = addresses.count > 3 ? " (+\(addresses.count - 3) more)" : ""
-            return DiagnosticStep(name: "System DNS", status: .passed, detail: "Resolved \(targetHost) → \(preview)\(suffix)", latencyMs: stopwatch.elapsedMs)
         }
     }
 

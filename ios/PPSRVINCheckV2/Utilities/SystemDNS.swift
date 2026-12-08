@@ -6,23 +6,49 @@ import Foundation
 /// actor freezes the UI for the full DNS timeout, so every entry point here
 /// hops onto a detached task first.
 nonisolated enum SystemDNS {
+    /// Outcome of a system DNS lookup.
+    ///
+    /// Distinguishes a genuine resolver failure from a successful answer that
+    /// simply carried no addresses — callers used to treat both as `[]`.
+    enum ResolveResult: Sendable, Equatable {
+        case resolved([String])
+        case failed
+    }
+
     /// Resolves `hostname` to numeric IP strings using system DNS.
-    /// Returns an empty array when resolution fails.
+    ///
+    /// Empty array means resolution failed *or* returned no addresses. Prefer
+    /// `resolveResult` when those cases must be told apart.
     static func resolve(hostname: String) async -> [String] {
+        switch await resolveResult(hostname: hostname) {
+        case .resolved(let addresses):
+            return addresses
+        case .failed:
+            return []
+        }
+    }
+
+    /// Resolves `hostname`, distinguishing failure from an empty answer.
+    static func resolveResult(hostname: String) async -> ResolveResult {
         await Task.detached(priority: .userInitiated) {
             resolveBlocking(hostname: hostname)
         }.value
     }
 
-    private static func resolveBlocking(hostname: String) -> [String] {
+    private static func resolveBlocking(hostname: String) -> ResolveResult {
         let host = CFHostCreateWithName(nil, hostname as CFString).takeRetainedValue()
-        guard CFHostStartInfoResolution(host, .addresses, nil) else { return [] }
+        guard CFHostStartInfoResolution(host, .addresses, nil) else {
+            AppLog.failure(AppLog.network, "System DNS resolution failed for \(hostname)")
+            return .failed
+        }
 
         var hasResolved = DarwinBoolean(false)
         guard let addresses = CFHostGetAddressing(host, &hasResolved)?.takeUnretainedValue() as? [Data] else {
-            return []
+            AppLog.failure(AppLog.network, "System DNS returned no addressing for \(hostname)")
+            return .failed
         }
-        return addresses.compactMap(numericAddress(from:))
+        let mapped = addresses.compactMap(numericAddress(from:))
+        return .resolved(mapped)
     }
 
     /// Converts a raw `sockaddr` blob into a printable address, handling IPv4

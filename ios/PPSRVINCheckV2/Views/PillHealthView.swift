@@ -237,10 +237,10 @@ struct PillHealthRow: View {
 
 /// Whether the pills are following the settings, and what to do if not.
 ///
-/// Every line here is a fact read a moment ago, refreshed every two seconds while
-/// the screen is up so a pill raised or a note left by the drawer shows without
-/// leaving and coming back. The two buttons are the two things that can actually
-/// be done about it from inside the app.
+/// Every line here is a fact read a moment ago. Settings changes refresh
+/// immediately; a slow background poll (cancelled when the screen leaves) catches
+/// pills raised from outside the view. The two buttons are the two things that
+/// can actually be done about it from inside the app.
 struct PillHealthView: View {
     let vm: AutomationViewModel
 
@@ -273,10 +273,22 @@ struct PillHealthView: View {
         .listStyle(.insetGrouped)
         .navigationTitle("Pill Health")
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: vm.notchLook) { _, _ in
+            report = PillHealthReport.take(vm: vm)
+        }
+        .onChange(of: vm.liveActivityEnabled) { _, _ in
+            report = PillHealthReport.take(vm: vm)
+        }
         .task {
             report = PillHealthReport.take(vm: vm)
+            // Slow poll only as a backstop for Live Activity changes that do
+            // not flow through the view model; `.task` cancels on disappear.
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
+                do {
+                    try await Task.sleep(for: .seconds(15))
+                } catch {
+                    return
+                }
                 guard !Task.isCancelled else { return }
                 report = PillHealthReport.take(vm: vm)
             }

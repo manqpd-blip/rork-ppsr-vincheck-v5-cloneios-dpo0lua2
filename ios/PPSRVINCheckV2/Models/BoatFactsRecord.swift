@@ -76,6 +76,9 @@ final class BoatFactsRecordStore {
     /// How many records are kept before the oldest are dropped.
     static let recordLimit = 500
 
+    /// Set when the last load or save failed, so callers can surface it.
+    private(set) var lastFault: String?
+
     /// Where this store's records live. Injectable so a test gets its own file
     /// instead of writing over the one on the device.
     private let fileURL: URL?
@@ -96,8 +99,28 @@ final class BoatFactsRecordStore {
     }
 
     func load() -> [BoatFactsRecord] {
-        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return [] }
-        return (try? JSONDecoder().decode([BoatFactsRecord].self, from: data)) ?? []
+        guard let url = fileURL else { return [] }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            lastFault = nil
+            return []
+        }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            AppLog.failure(AppLog.persistence, "BoatFactsRecordStore load failed", error: error)
+            lastFault = "BoatFacts history could not be read."
+            return []
+        }
+        do {
+            let records = try JSONDecoder().decode([BoatFactsRecord].self, from: data)
+            lastFault = nil
+            return records
+        } catch {
+            AppLog.failure(AppLog.persistence, "BoatFactsRecordStore decode failed", error: error)
+            lastFault = "BoatFacts history could not be decoded."
+            return []
+        }
     }
 
     /// Adds a record to the top of the store.
@@ -116,13 +139,45 @@ final class BoatFactsRecordStore {
         save([])
     }
 
+    /// Typed write path for callers that want to handle persistence faults.
+    func persist(_ records: [BoatFactsRecord]) throws(AppError) {
+        try write(records)
+        lastFault = nil
+    }
+
     private func save(_ records: [BoatFactsRecord]) {
-        guard let url = fileURL, let data = try? JSONEncoder().encode(records) else { return }
+        do {
+            try write(records)
+            lastFault = nil
+        } catch {
+            AppLog.failure(AppLog.persistence, "BoatFactsRecordStore save failed", error: error)
+            lastFault = error.errorDescription ?? "BoatFacts history could not be saved."
+        }
+    }
+
+    private func write(_ records: [BoatFactsRecord]) throws(AppError) {
+        guard let url = fileURL else {
+            throw AppError.persistence("BoatFacts history file is unavailable.")
+        }
+        let data: Data
+        do {
+            data = try JSONEncoder().encode(records)
+        } catch {
+            throw AppError.decoding("BoatFacts history could not be encoded.")
+        }
         let directory = url.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                throw AppError.persistence("BoatFacts history folder could not be created.")
+            }
         }
-        try? data.write(to: url, options: .atomic)
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            throw AppError.persistence("BoatFacts history could not be written.")
+        }
     }
 }
 

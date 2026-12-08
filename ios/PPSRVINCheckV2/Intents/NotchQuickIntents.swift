@@ -101,8 +101,12 @@ nonisolated enum NotchQuickStore {
     }
 
     static func set(_ state: NotchQuickState) {
-        guard let data = try? JSONEncoder().encode(state) else { return }
-        defaults?.set(data, forKey: key)
+        do {
+            let data = try JSONEncoder().encode(state)
+            defaults?.set(data, forKey: key)
+        } catch {
+            AppLog.failure(AppLog.persistence, "NotchQuickStore.encode failed", error: error)
+        }
     }
 
     /// Drops card lines from App Group storage (called on lock).

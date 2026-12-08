@@ -676,7 +676,14 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
         }
         // A refresh is the cheap renewal the service hands back for exactly
         // this. Only a failed refresh costs a full sign-in.
-        if refreshToken != nil, (try? await renewToken()) != nil { return }
+        if refreshToken != nil {
+            do {
+                try await renewToken()
+                return
+            } catch {
+                AppLog.failure(AppLog.auth, "PayAdvantage token refresh failed; falling back to sign-in", error: error)
+            }
+        }
         try await authenticate()
     }
 

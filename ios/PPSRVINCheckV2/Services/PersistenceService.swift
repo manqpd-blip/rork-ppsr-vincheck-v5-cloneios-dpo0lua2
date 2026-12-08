@@ -306,6 +306,7 @@ final class PersistenceService {
         cardsAwaitingSave = nil
         guard let encoded = Self.encode(cards) else {
             storageFault = .encodeFailed
+            AppLog.failure(AppLog.persistence, "Card library encode failed during flush")
             CardLedger.shared.flush()
             return
         }
@@ -314,12 +315,19 @@ final class PersistenceService {
     }
 
     /// The debounce firing: encode here, write off the main thread.
+    ///
+    /// SAFETY: only one detached card-library write is in flight at a time
+    /// because `saveDebounceTask` coalesces callers and clears
+    /// `cardsAwaitingSave` before hopping off MainActor. Overlapping
+    /// generations are not actor-serialised; `lastWriteFailure` is the
+    /// single shared outcome string readers observe after save returns.
     private func writePendingInBackground() {
         saveDebounceTask = nil
         guard let cards = cardsAwaitingSave else { return }
         cardsAwaitingSave = nil
         guard let encoded = Self.encode(cards) else {
             storageFault = .encodeFailed
+            AppLog.failure(AppLog.persistence, "Card library encode failed before detached write")
             return
         }
         Task.detached(priority: .utility) {
@@ -342,8 +350,15 @@ final class PersistenceService {
             return
         }
 
-        if let url = cardsFileURL(creatingDirectory: true),
-           (try? sealed.write(to: url, options: .atomic)) != nil {
+        guard let url = cardsFileURL(creatingDirectory: true) else {
+            AppLog.failure(AppLog.persistence, "Card library write failed: no file URL")
+            lastWriteFailure = "The card library could not be saved to disk. "
+                + "Recent changes are only in memory — free some space and try again."
+            writeCloudSummary(count: encoded.count, working: encoded.workingCount)
+            return
+        }
+        do {
+            try sealed.write(to: url, options: .atomic)
             // The file is the record now, so the plist copy is dead weight —
             // several megabytes read into memory at every launch.
             UserDefaults.standard.removeObject(forKey: cardsStorageKey)
@@ -355,12 +370,13 @@ final class PersistenceService {
             // to.
             clearLegacyCloudLibrary()
             lastWriteFailure = nil
-        } else {
+        } catch {
             // Deliberately not the plist. A library of any size lands in the
             // preferences file, which is re-encoded and flushed on the main
             // thread on every small change — a save that "succeeded" this way
             // was trading a lost library for a frozen app. It fails where
             // somebody can see it instead.
+            AppLog.failure(AppLog.persistence, "Card library disk write failed", error: error)
             lastWriteFailure = "The card library could not be saved to disk. "
                 + "Recent changes are only in memory — free some space and try again."
         }
@@ -388,9 +404,19 @@ final class PersistenceService {
     private nonisolated static func backUpCurrentLibrary() {
         guard case .rows(let rows) = readStoredRows(), !rows.isEmpty else { return }
         guard let source = cardsFileURL(creatingDirectory: false),
-              let backup = cardsBackupFileURL(creatingDirectory: true),
-              let data = try? Data(contentsOf: source) else { return }
-        try? data.write(to: backup, options: .atomic)
+              let backup = cardsBackupFileURL(creatingDirectory: true) else { return }
+        let data: Data
+        do {
+            data = try Data(contentsOf: source)
+        } catch {
+            AppLog.failure(AppLog.persistence, "Card library backup read failed", error: error)
+            return
+        }
+        do {
+            try data.write(to: backup, options: .atomic)
+        } catch {
+            AppLog.failure(AppLog.persistence, "Card library backup write failed", error: error)
+        }
     }
 
     /// Publishes counts to iCloud instead of the whole library.

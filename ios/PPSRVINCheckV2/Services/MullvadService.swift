@@ -42,6 +42,7 @@ nonisolated enum MullvadService {
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { return [] }
             return parseRelays(from: data)
         } catch {
+            AppLog.failure(AppLog.network, "Mullvad relay list fetch failed", error: error)
             return []
         }
     }
@@ -87,6 +88,7 @@ nonisolated enum MullvadService {
             }
             return parseProof(root: root, timestamp: Date())
         } catch {
+            AppLog.failure(AppLog.network, "Mullvad connection proof failed", error: error)
             return nil
         }
     }
@@ -124,6 +126,7 @@ nonisolated enum MullvadService {
             }
             return token
         } catch {
+            AppLog.failure(AppLog.network, "Mullvad access token request failed", error: error)
             return nil
         }
     }
@@ -160,6 +163,7 @@ nonisolated enum MullvadService {
                 ipv6Address: strip(ipv6)
             )
         } catch {
+            AppLog.failure(AppLog.network, "Mullvad device registration failed", error: error)
             return nil
         }
     }

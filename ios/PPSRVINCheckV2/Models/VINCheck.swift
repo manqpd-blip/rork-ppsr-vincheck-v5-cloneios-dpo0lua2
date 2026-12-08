@@ -1,5 +1,6 @@
 import Foundation
 
+@MainActor
 @Observable
 final class VINCheck: Identifiable {
     let id: UUID

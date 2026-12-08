@@ -36,6 +36,9 @@ actor BINLookupService {
     private var apiKeyLoaded = false
 
     private var cacheDirty = false
+    /// Bumped on every dirtying mutation so a successful write only clears
+    /// dirty when nothing newer arrived mid-flight.
+    private var cacheWriteGeneration = 0
     private var pendingSave: Task<Void, Never>?
 
     /// Smallest gap between outgoing requests.
@@ -325,6 +328,7 @@ actor BINLookupService {
     /// file a handful of times instead of once per range.
     private func scheduleSave() {
         cacheDirty = true
+        cacheWriteGeneration &+= 1
         guard pendingSave == nil else { return }
         pendingSave = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
@@ -336,7 +340,9 @@ actor BINLookupService {
         pendingSave?.cancel()
         pendingSave = nil
         guard cacheDirty else { return }
-        cacheDirty = false
+        // Leave dirty set until the write reports success. Concurrent cache
+        // mutations keep scheduling via `scheduleSave`; a failed write must
+        // not leave the actor believing disk is current.
 
         var toStore = cache.filter(\.value.isLoaded)
         if toStore.count > Self.diskCacheLimit {
@@ -346,14 +352,38 @@ actor BINLookupService {
             toStore = toStore.filter { keep.contains($0.key) }
         }
 
-        guard let url = Self.cacheURL() else { return }
+        guard let url = Self.cacheURL() else {
+            AppLog.failure(AppLog.persistence, "BIN cache write skipped: no file URL")
+            return
+        }
         let snapshot = toStore
+        let generation = cacheWriteGeneration
         // Encoding thousands of entries is real work; it has no business holding up
         // the next lookup, so it happens away from the actor entirely.
-        Task.detached(priority: .utility) {
-            guard let data = try? JSONEncoder().encode(snapshot) else { return }
-            try? data.write(to: url, options: .atomic)
+        Task { [weak self] in
+            let wrote: Bool = await Task.detached(priority: .utility) {
+                do {
+                    let data = try JSONEncoder().encode(snapshot)
+                    try data.write(to: url, options: .atomic)
+                    return true
+                } catch {
+                    AppLog.failure(AppLog.persistence, "BIN cache write failed", error: error)
+                    return false
+                }
+            }.value
+            await self?.finishCacheWrite(succeeded: wrote, generation: generation)
         }
+    }
+
+    private func finishCacheWrite(succeeded: Bool, generation: Int) {
+        if succeeded {
+            if generation == cacheWriteGeneration {
+                cacheDirty = false
+            }
+            return
+        }
+        cacheDirty = true
+        scheduleSave()
     }
 
     private static func cacheURL() -> URL? {
