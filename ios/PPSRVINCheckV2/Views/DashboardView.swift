@@ -76,6 +76,13 @@ struct DashboardView: View {
                     SafeStartBanner()
                 }
 
+                // Writes are frozen until the stored library can be trusted again.
+                // Sits with the other launch banners so it cannot be scrolled past
+                // without being read — saving is refused while this stands.
+                if let fault = vm.cardStorageFault {
+                    StorageFaultBanner(fault: fault)
+                }
+
                 // Sits above everything but the header: a file the user has already
                 // gone out of their way to send here is a stronger signal of intent
                 // than anything else on the screen.

@@ -12,6 +12,7 @@ rather than above an accent that never appears.
 """
 
 import sys
+from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
@@ -40,14 +41,18 @@ def tighten(path):
     os2.usWinAscent = max(os2.usWinAscent, ascender)
     os2.usWinDescent = max(os2.usWinDescent, abs(descender))
 
-    font.save(path)
+    out = Path(path).with_suffix(".out.ttf")
+    font.save(str(out))
 
-    reread = TTFont(path)
+    reread = TTFont(str(out))
     upem = reread["head"].unitsPerEm
     line = (reread["hhea"].ascender - reread["hhea"].descender) / upem
     cap = reread["OS/2"].sCapHeight / upem
-    print(f"{path}: line height {line:.3f} em, cap height {cap:.3f} em")
+    print(f"{out}: line height {line:.3f} em, cap height {cap:.3f} em")
 
 
 if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        print(f"Usage: {sys.argv[0]} <font.ttf>", file=sys.stderr)
+        sys.exit(1)
     tighten(sys.argv[1])

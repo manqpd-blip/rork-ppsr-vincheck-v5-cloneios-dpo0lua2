@@ -262,7 +262,7 @@ struct PPSRGatekeeperView: View {
     private var footer: some View {
         HStack(spacing: 6) {
             Image(systemName: "lock.fill")
-            Text("Secure National Register Connection")
+            Text("National Register Access")
         }
         .font(.caption2)
         .foregroundStyle(.secondary)

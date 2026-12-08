@@ -7,10 +7,11 @@ import SwiftUI
 /// stops the same dead number being bought again out of next month's
 /// spreadsheet — and what lets you check whether a card was ever tried at all.
 ///
-/// PPSR only. Bank declines and stored-card outcomes used to be written here
-/// on equal footing with paid reports, which meant a card the bank happened to
-/// refuse at zero dollars was struck out of every future spreadsheet on
-/// evidence that says nothing about PPSR. Those rows are gone and no longer
+/// Paid registers only (PPSR and BoatFacts). Bank declines and stored-card
+/// outcomes used to be written here on equal footing with paid reports, which
+/// meant a card the bank happened to refuse at zero dollars was struck out of
+/// every future spreadsheet on evidence that says nothing about a register.
+/// Those rows are gone and no longer
 /// accepted — see `CardLedger.record`.
 struct CardHistoryView: View {
     let vm: AutomationViewModel

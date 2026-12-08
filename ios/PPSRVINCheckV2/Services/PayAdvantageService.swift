@@ -8,7 +8,14 @@ nonisolated enum PayAdvantageTokeniseResult: Sendable, Equatable {
     case declined(reason: String?, failCode: String?, cvnResponse: String?)
     /// The answer could not be read. A status check may settle it — and only a
     /// status check ever re-asks. Never retried on the spot.
-    case undetermined(reason: String)
+    /// Unclear answer. `authorizationCode` is kept when the 504/Result wrapper
+    /// already returned one so the settler can look the attempt up by code.
+    case undetermined(reason: String, authorizationCode: String?)
+
+    /// Convenience when no authorisation code is available yet.
+    static func unclear(_ reason: String, authorizationCode: String? = nil) -> PayAdvantageTokeniseResult {
+        .undetermined(reason: reason, authorizationCode: authorizationCode)
+    }
     /// Nothing was sent — a login or input problem, safe for the user to
     /// retry the card later.
     case notAttempted(reason: String)
@@ -77,7 +84,11 @@ nonisolated protocol PayAdvantageTransport: Sendable {
 
 nonisolated struct URLSessionPayAdvantageTransport: PayAdvantageTransport {
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, response) = try await URLSession.shared.data(for: request)
+        // Same routed session as PayWay / BIN / Cloud Vision — never the phone's
+        // default network, or exit-country and SOCKS/DoH vouch for a path money
+        // never uses.
+        let session = try await NetworkController.authorizedSession()
+        let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw PayAdvantageAPIError.unreadableResponse
         }
@@ -180,6 +191,11 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
         guard credentials.isComplete else {
             return .blocked(reason: PayAdvantageAPIError.missingCredentials.message)
         }
+        if let complaint = PayAdvantageStore.liveHostWithSandboxLoginComplaint(
+            baseURL: baseURL.absoluteString
+        ) {
+            return .blocked(reason: complaint)
+        }
         if let complaint = PayAdvantageStore.customerCodeComplaint(customerCode) {
             return .blocked(reason: complaint)
         }
@@ -207,14 +223,18 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
                     reason: PayAdvantageParsing.serverMessage(data)
                         ?? "This login is not allowed to use customer \(customerCode)."
                 )
+            case 500...599:
+                return .blocked(
+                    reason: PayAdvantageParsing.serverMessage(data)
+                        ?? "The payment service is failing (HTTP \(response.statusCode)). Fix that before burning a library on it."
+                )
             default:
-                // The customer check is a courtesy, not a gate. If the service
-                // answers something unexpected, the run is allowed to proceed
-                // and each card is judged on its own reply.
+                // Unexpected 2xx/3xx/4xx body shape is a soft courtesy — proceed
+                // and judge each card on its own reply. Transport and 5xx are not.
                 return .ready
             }
         } catch {
-            return .ready
+            return .blocked(reason: Self.describe(error))
         }
     }
 
@@ -305,7 +325,7 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
             // A transport failure after the request left is ambiguous: the
             // service may have processed it. Never retried on the spot — only
             // a status check re-asks.
-            return .undetermined(reason: Self.describe(error))
+            return .undetermined(reason: Self.describe(error), authorizationCode: nil)
         }
     }
 
@@ -350,7 +370,7 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
                 method: "GET"
             )
             if response.statusCode == 404 {
-                return .undetermined(reason: "The payment service has no record of this attempt.")
+                return .undetermined(reason: "The payment service has no record of this attempt.", authorizationCode: nil)
             }
             return PayAdvantageParsing.lookup(data: data, statusCode: response.statusCode)
         } catch {
@@ -363,7 +383,7 @@ actor PayAdvantageService: TokenisationServicing, MoneyServicing {
             if let api = error as? PayAdvantageAPIError, case .authenticationFailed = api {
                 return .notAttempted(reason: api.message)
             }
-            return .undetermined(reason: Self.describe(error))
+            return .undetermined(reason: Self.describe(error), authorizationCode: nil)
         }
     }
 

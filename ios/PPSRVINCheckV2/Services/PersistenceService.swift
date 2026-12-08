@@ -294,16 +294,23 @@ final class PersistenceService {
     }
 
     /// Forces out anything waiting. Safe to call when nothing is pending.
+    /// Also flushes CardLedger so a kill between the two 700ms debounces cannot
+    /// leave Working cards with a Failed ledger row (or the reverse).
     func flushCardSaves() {
         saveDebounceTask?.cancel()
         saveDebounceTask = nil
-        guard let cards = cardsAwaitingSave else { return }
+        guard let cards = cardsAwaitingSave else {
+            CardLedger.shared.flush()
+            return
+        }
         cardsAwaitingSave = nil
         guard let encoded = Self.encode(cards) else {
             storageFault = .encodeFailed
+            CardLedger.shared.flush()
             return
         }
         Self.write(encoded)
+        CardLedger.shared.flush()
     }
 
     /// The debounce firing: encode here, write off the main thread.

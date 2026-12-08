@@ -223,9 +223,7 @@ nonisolated enum PayAdvantageParsing {
                 // status code it arrived under.
                 if let code = failure.bankCode {
                     guard code.isBankVerdict else {
-                        return .undetermined(
-                            reason: failure.reason ?? message ?? code.explanation
-                        )
+                        return .undetermined(reason: failure.reason ?? message ?? code.explanation, authorizationCode: authorizationCode)
                     }
                     return .declined(
                         reason: failure.reason ?? code.explanation,
@@ -243,15 +241,14 @@ nonisolated enum PayAdvantageParsing {
                         cvnResponse: cvn
                     )
                 }
-                return .undetermined(
-                    reason: failure.reason ?? message
-                        ?? "The payment service reported a failure it did not explain. Check its status to settle it."
-                )
+                return .undetermined(reason: failure.reason ?? message
+                        ?? "The payment service reported a failure it did not explain. Check its status to settle it.", authorizationCode: authorizationCode)
 
             case .unclear, .inFlight, .voided, .unknown:
                 return .undetermined(
                     reason: failure.reason ?? message
-                        ?? "The payment service has not finished with this card (\(statusText ?? "no status")). Check its status to settle it."
+                        ?? "The payment service has not finished with this card (\(statusText ?? "no status")). Check its status to settle it.",
+                    authorizationCode: authorizationCode
                 )
 
             case .approved:
@@ -272,9 +269,7 @@ nonisolated enum PayAdvantageParsing {
                         status: statusText
                     )
                 }
-                return .undetermined(
-                    reason: message ?? "The payment service approved without a stored-card code."
-                )
+                return .undetermined(reason: message ?? "The payment service approved without a stored-card code.", authorizationCode: authorizationCode)
 
             case nil:
                 break
@@ -283,10 +278,8 @@ nonisolated enum PayAdvantageParsing {
             // No status field anywhere: fall back to the surrounding evidence,
             // in the order that keeps a failure from ever reading as a success.
             if isUndeterminedFlagged(in: dict) {
-                return .undetermined(
-                    reason: failure.reason ?? message
-                        ?? "The payment service marked the result undetermined."
-                )
+                return .undetermined(reason: failure.reason ?? message
+                        ?? "The payment service marked the result undetermined.", authorizationCode: authorizationCode)
             }
             if !isNull(dict["DateFailed"] ?? dict["dateFailed"])
                 || storedCardFailed(in: dict)
@@ -306,7 +299,7 @@ nonisolated enum PayAdvantageParsing {
                 )
             }
             if boolean(dict["IsProcessing"] ?? dict["isProcessing"]) {
-                return .undetermined(reason: "The payment service is still processing this card.")
+                return .undetermined(reason: "The payment service is still processing this card.", authorizationCode: authorizationCode)
             }
             if !accountCode.isEmpty {
                 return .tokenised(
@@ -316,9 +309,7 @@ nonisolated enum PayAdvantageParsing {
                     status: statusText
                 )
             }
-            return .undetermined(
-                reason: message ?? "The payment service answered without a stored-card code."
-            )
+            return .undetermined(reason: message ?? "The payment service answered without a stored-card code.", authorizationCode: authorizationCode)
 
         case 429:
             // Rate limiting happens at the door. Nothing reached the bank, so
@@ -367,12 +358,11 @@ nonisolated enum PayAdvantageParsing {
             if let statusText, let resolved = resolution(in: dict), resolved != .approved {
                 return .undetermined(
                     reason: "The payment service answered \(statusText) (HTTP \(statusCode)). "
-                        + "Check its status to settle it."
+                        + "Check its status to settle it.",
+                    authorizationCode: authorizationCode
                 )
             }
-            return .undetermined(
-                reason: message ?? "The payment service answered with HTTP \(statusCode)."
-            )
+            return .undetermined(reason: message ?? "The payment service answered with HTTP \(statusCode).", authorizationCode: authorizationCode)
         }
     }
 
@@ -438,14 +428,15 @@ nonisolated enum PayAdvantageParsing {
         guard (200...299).contains(statusCode) else {
             return .undetermined(
                 reason: serverError(data).message
-                    ?? "The payment service answered with HTTP \(statusCode)."
+                    ?? "The payment service answered with HTTP \(statusCode).",
+                authorizationCode: nil
             )
         }
         guard let rows = records(in: data) else {
-            return .undetermined(reason: "The payment service's answer could not be read.")
+            return .undetermined(reason: "The payment service's answer could not be read.", authorizationCode: nil)
         }
         guard let first = rows.first else {
-            return .undetermined(reason: "The payment service has no record of this attempt.")
+            return .undetermined(reason: "The payment service has no record of this attempt.", authorizationCode: nil)
         }
         return tokenisation(dict: first, statusCode: 200, rawData: data)
     }

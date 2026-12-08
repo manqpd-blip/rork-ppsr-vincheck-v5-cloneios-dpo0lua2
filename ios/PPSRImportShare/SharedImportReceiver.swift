@@ -146,9 +146,12 @@ nonisolated enum SharedImportReceiver {
     /// Runs a handover, giving up rather than waiting forever.
     ///
     /// The continuation itself cannot be cancelled — `NSItemProvider` offers no
-    /// way to withdraw a request — so the losing branch is simply abandoned. That
-    /// is the correct trade here: an abandoned copy writes a file into the inbox
-    /// that the next open will find, whereas a hung extension is a dead end.
+    /// way to withdraw a request — so the losing branch is simply abandoned. An
+    /// abandoned in-flight copy may still finish writing after the timeout; the
+    /// inbox treats a later open as a fresh discovery of that file rather than
+    /// a surprise mid-handover. Prefer a hung extension's death over waiting
+    /// forever; document the race so callers do not assume exclusive ownership
+    /// of the inbox until the extension process exits.
     private static func withHandoverTimeout(
         _ work: @escaping @Sendable () async throws -> SharedImportFile
     ) async throws -> SharedImportFile {

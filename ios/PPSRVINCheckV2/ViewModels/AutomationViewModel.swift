@@ -159,6 +159,17 @@ nonisolated struct RunTallyPresentation: Sendable, Equatable {
 @Observable
 @MainActor
 final class AutomationViewModel {
+    /// Exclusive modal router — sheets that used to fight each other.
+    let presentationRouter = PresentationRouter()
+    /// Network fallback surfaced as first-class UI state.
+    let networkSession = NetworkSessionCoordinator()
+    /// Extracted settings shell (migration façade; VM still owns live toggles).
+    let settingsStore = SettingsStore()
+
+    /// Mirrored from `PersistenceService.storageFault` so the dashboard can
+    /// show a blocking banner when card writes are frozen.
+    var cardStorageFault: CardStorageFault?
+
     var cards: [TestCard] = []
     var checks: [VINCheck] = []
     /// Suppresses redundant settings writes while `loadPersistedData()` hydrates stored values.
@@ -208,15 +219,24 @@ final class AutomationViewModel {
         }
     }
 
-    // Defaults deliberately on. Rotation off meant every check went out from the
-    // same address; screenshots off meant the first failure of any run
-    // left no evidence behind.
+    // Debug screenshots capture card flows — off by default in Release so a
+    // shipping build does not photograph PANs unless the user turns it on.
+    // DEBUG builds still default on so the first failure leaves evidence.
+    #if DEBUG
     var debugMode: Bool = true {
         didSet {
             guard debugMode != oldValue else { return }
             persistSettings()
         }
     }
+    #else
+    var debugMode: Bool = false {
+        didSet {
+            guard debugMode != oldValue else { return }
+            persistSettings()
+        }
+    }
+    #endif
     var useEmailRotation: Bool = true {
         didSet {
             guard useEmailRotation != oldValue else { return }
@@ -1748,7 +1768,8 @@ final class AutomationViewModel {
         }
         // Said out loud rather than left as an empty list. Saving is refused
         // while this stands, so the file on disk keeps whatever it still holds.
-        if let fault = persistence.storageFault {
+        cardStorageFault = persistence.storageFault
+        if let fault = cardStorageFault {
             log(fault.message, level: .error)
         }
         purgeExpiredCardsOnLaunch()
@@ -1831,6 +1852,7 @@ final class AutomationViewModel {
 
     func persistCards(allowingEmptyLibrary: Bool = false) {
         persistence.saveCards(cards, allowingEmptyLibrary: allowingEmptyLibrary)
+        cardStorageFault = persistence.storageFault
         refreshStandbyActivity()
         publishQuickState()
     }
@@ -1838,6 +1860,7 @@ final class AutomationViewModel {
     /// Writes the library out now rather than waiting for changes to settle.
     func saveCardsNow() {
         persistence.saveCardsNow(cards)
+        cardStorageFault = persistence.storageFault
         refreshStandbyActivity()
         publishQuickState()
     }
@@ -2050,8 +2073,15 @@ final class AutomationViewModel {
     /// presentations from the same root fight each other — one of them silently
     /// loses. The list is what the user just asked for, so the sheet gives way.
     func openOneTapList() {
+        presentationRouter.dismissResults()
         showBatchResultSheet = false
+        showTokenisationResultSheet = false
+        showWayResultSheet = false
+        showBoatFactsLiveWatch = false
+        showWayLiveWatch = false
+        showWayPersonHandoff = false
         showOneTapList = true
+        presentationRouter.open(.oneTapList)
     }
 
     /// Brings a raised pill up to date, and lowers it once nothing is left to copy.
@@ -2570,6 +2600,7 @@ final class AutomationViewModel {
         // would actually do right now instead of what it would prefer to do.
         do {
             let stamp = try await NetworkController.shared.authorizeTraffic()
+            syncNetworkSessionFromController()
             if !stamp.isPreferred {
                 log("Testing over the phone's own network — \(stamp.mode.displayName) is not available right now", level: .warning)
             }
@@ -3169,9 +3200,11 @@ final class AutomationViewModel {
             return 0
         }
 
-        cards.removeAll { doomed.contains($0.id) }
+        // Soft-delete only (DeletePolicy): hard-delete skipped Removed and left
+        // orphan IDs in double-check / death-certificate / manual queue order.
+        let leaving = cards.filter { doomed.contains($0.id) }
+        moveToRemoved(leaving, reason: DeletePolicy.duplicateRemovalReason)
         log("Removed \(doomed.count) duplicate card(s) — kept the copy with the most test history", level: .success)
-        persistCards()
         return doomed.count
     }
 
@@ -5090,7 +5123,7 @@ final class AutomationViewModel {
                 )
             }
 
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             updated = record.updated(
                 outcome: .undetermined,
                 authorizationCode: nil,
@@ -6151,5 +6184,16 @@ final class AutomationViewModel {
         globalLogs.insert(LogEntry(message: message, level: level), at: 0)
         guard globalLogs.count > Self.maxStoredLogs else { return }
         globalLogs.removeLast(globalLogs.count - Self.maxStoredLogs)
+    }
+
+    /// Mirrors NetworkController fallback into the extracted coordinator so UI
+    /// never claims SOCKS/DNS while bytes leave on Direct.
+    func syncNetworkSessionFromController() {
+        let network = NetworkController.shared
+        if network.isOnFallback {
+            networkSession.noteFallback(reason: network.fallbackReason)
+        } else {
+            networkSession.clearFallback()
+        }
     }
 }

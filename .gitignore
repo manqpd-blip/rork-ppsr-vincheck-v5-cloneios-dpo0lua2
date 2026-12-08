@@ -19,6 +19,11 @@ ios/Config/Local.xcconfig
 .env
 .env.*
 
+# OS / Python
+.DS_Store
+**/__pycache__/
+*.pyc
+
 # Tooling leftovers (legacy Expo/RN — keep ignored if present)
 node_modules/
 .expo/

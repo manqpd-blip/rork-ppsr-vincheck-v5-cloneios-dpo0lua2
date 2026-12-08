@@ -165,9 +165,15 @@ final class TokenisationRunner {
         // An answer that has not finished arriving is not a verdict. Waiting for
         // it here is what the user was previously doing by hand, one card at a
         // time, on a screen that should never have needed opening.
+        var settleCode: String? = {
+            if case .undetermined(_, let code) = sent { return code }
+            if case .tokenised(let code, _, _, _) = sent { return code }
+            return nil
+        }()
         var settled = await TokenisationSettler.settle(
             initial: sent,
             externalID: externalID,
+            authorizationCode: settleCode,
             service: service,
             waits: settleWaits,
             sleep: settleSleep
@@ -175,9 +181,9 @@ final class TokenisationRunner {
 
         // A rate limit is the one nothing-sent ending worth waiting on: the
         // service is asking for fewer requests, not saying anything about the
-        // card. The same card is retried after a doubling wait, and if the
-        // waits run out the run stops rather than hammering a throttled
-        // service — the card is left exactly as found either way.
+        // card. Never re-POST under the same externalID — money that may have
+        // moved is checked, not resent. Status-check first; only mint a new
+        // reference when the service has no record.
         var rateLimitAttempts = 0
         while case .notAttempted(let limitedReason) = settled.result,
               PayAdvantageParsing.isRateLimitReason(limitedReason),
@@ -208,26 +214,52 @@ final class TokenisationRunner {
             rateLimitAttempts += 1
             log(
                 "\(card.brand.rawValue) \(shown) — the payment service asked for fewer requests; "
-                    + "waiting \(backoff) ms before trying this card again (\(rateLimitAttempts)/\(pacing.rateLimitBackoffMs.count))",
+                    + "waiting \(backoff) ms then checking status before any new send (\(rateLimitAttempts)/\(pacing.rateLimitBackoffMs.count))",
                 .warning
             )
             await settleSleep(backoff)
             if Task.isCancelled { break }
-            let retried = await service.tokenise(
-                cardNumber: card.number,
-                expiryMonth: month,
-                expiryYear: year,
-                cvn: card.cvv,
+            let status = await service.checkStatus(
                 externalID: externalID,
-                cardholderName: card.billing?.cardholderName ?? ""
+                authorizationCode: settleCode
             )
-            settled = await TokenisationSettler.settle(
-                initial: retried,
-                externalID: externalID,
-                service: service,
-                waits: settleWaits,
-                sleep: settleSleep
-            )
+            switch status {
+            case .tokenised, .declined:
+                settled = TokenisationSettler.Settled(result: status, reasks: settled.reasks)
+            case .undetermined(_, let code):
+                settleCode = code ?? settleCode
+                settled = await TokenisationSettler.settle(
+                    initial: status,
+                    externalID: externalID,
+                    authorizationCode: settleCode,
+                    service: service,
+                    waits: settleWaits,
+                    sleep: settleSleep
+                )
+            case .notAttempted(let reason) where PayAdvantageParsing.isRateLimitReason(reason):
+                settled = TokenisationSettler.Settled(result: status, reasks: settled.reasks)
+            case .notAttempted, .requestRejected:
+                // No record / lookup refused — safe to mint a new reference once.
+                let freshID = "ppsr-vincheck-\(UUID().uuidString)"
+                let retried = await service.tokenise(
+                    cardNumber: card.number,
+                    expiryMonth: month,
+                    expiryYear: year,
+                    cvn: card.cvv,
+                    externalID: freshID,
+                    cardholderName: card.billing?.cardholderName ?? ""
+                )
+                if case .undetermined(_, let code) = retried { settleCode = code }
+                if case .tokenised(let code, _, _, _) = retried { settleCode = code }
+                settled = await TokenisationSettler.settle(
+                    initial: retried,
+                    externalID: freshID,
+                    authorizationCode: settleCode,
+                    service: service,
+                    waits: settleWaits,
+                    sleep: settleSleep
+                )
+            }
         }
         let result = settled.result
         let waited = settled.reasks > 0
@@ -276,7 +308,7 @@ final class TokenisationRunner {
                 .error
             )
 
-        case .undetermined(let reason):
+        case .undetermined(let reason, let code):
             record = TokenisationRecord.make(
                 cardID: card.id,
                 number: card.number,
@@ -284,6 +316,7 @@ final class TokenisationRunner {
                 formattedExpiry: card.formattedExpiry,
                 externalID: externalID,
                 outcome: .undetermined,
+                authorizationCode: code ?? settleCode,
                 errorMessage: reason,
                 cvv: card.cvv
             )

@@ -459,7 +459,7 @@ final class ScreenCheckCoordinator {
             ScreenCheckLog.info("Tokenise declined for \(label) — kept as a badge, not a result")
             activity.settle(stage: .failed, detail: "\(label) was declined", cardLabel: label)
 
-        case .undetermined(let reason):
+        case .undetermined(let reason, _):
             record = TokenisationRecord.make(
                 cardID: card.id,
                 number: card.number,
@@ -569,7 +569,8 @@ final class ScreenCheckCoordinator {
         // A one-press check owns its lane and the lane dies right after, so
         // this setting changes nothing here — mirrored anyway so the engine
         // never outlives the preference it was configured with.
-        engine.freshSessionPerReport = settings?.freshSessionPerReport ?? false
+        engine.freshSessionPerReport = settings?.freshSessionPerReport
+            ?? PersistenceService.resolveFreshSessionDefault()
         // The pill is the only place a one-press check can explain itself, so a
         // second press — or its absence — is said out loud rather than left
         // looking like a hang.

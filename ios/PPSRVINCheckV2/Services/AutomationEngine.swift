@@ -81,7 +81,9 @@ final class AutomationEngine {
 
     /// When on, no lane is ever reused: each check's browser session is
     /// destroyed with its report, and the next check builds a clean one.
-    var freshSessionPerReport: Bool = false
+    /// Default matches PersistenceService.resolveFreshSessionDefault() so engine
+    /// and Settings never disagree when a caller forgets to configure.
+    var freshSessionPerReport: Bool = PersistenceService.resolveFreshSessionDefault()
 
     var onScreenshot: ((DebugScreenshot) -> Void)?
     var onStall: ((StallReport, VINCheck) -> Void)?
