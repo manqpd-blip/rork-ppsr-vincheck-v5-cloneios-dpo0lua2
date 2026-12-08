@@ -12,6 +12,12 @@ import Foundation
 /// no such switch. The second case is the one that would go wrong quietly: an
 /// absent key read as anything but false would turn spending on for existing
 /// users during an update they never agreed to.
+///
+/// Isolation note (E10): `PersistenceService.shared` hard-codes
+/// `UserDefaults.standard`, so a unique suite cannot be injected without
+/// production API changes. These cases preserve/restore the touched keys and
+/// run `.serialized` so parallel tests do not race on `.standard`.
+@Suite(.serialized)
 @MainActor
 struct StartTestingOnImportTests {
     /// The literal the app stores settings under.

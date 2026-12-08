@@ -39,6 +39,71 @@ final class PPSRVINCheckV2UITests: XCTestCase {
         return app
     }
 
+    /// Prefer `accessibilityIdentifier` when one exists; fall back to label.
+    private func element(
+        in app: XCUIApplication,
+        identifier: String?,
+        label: String,
+        type: XCUIElement.ElementType = .any
+    ) -> XCUIElement {
+        if let identifier {
+            let byID = app.descendants(matching: type)[identifier]
+            if byID.exists { return byID }
+            let query = app.descendants(matching: type).matching(identifier: identifier)
+            if query.firstMatch.exists { return query.firstMatch }
+        }
+        return app.descendants(matching: type)[label]
+    }
+
+    /// Cover screen VIN field — identified, not label-matched.
+    private func gatekeeperVINField(in app: XCUIApplication) -> XCUIElement {
+        app.textFields["gatekeeper.vin.field"]
+    }
+
+    /// Unlocks past the register cover when DEBUG phrase unlock is available.
+    ///
+    /// Production builds require biometrics; those environments should skip.
+    @discardableResult
+    private func unlockPastGatekeeperIfNeeded(_ app: XCUIApplication) throws -> Bool {
+        let field = gatekeeperVINField(in: app)
+        guard field.waitForExistence(timeout: 5) else {
+            // Already past the cover (or cover not shown in this configuration).
+            return false
+        }
+        field.tap()
+        field.typeText("sitch")
+        // Prefer identifier when present; fall back to the visible label.
+        let search = element(in: app, identifier: nil, label: "Search Register", type: .button)
+        if search.exists {
+            search.tap()
+        } else {
+            field.typeText("\n")
+        }
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(
+            tabBar.waitForExistence(timeout: 8),
+            "DEBUG unlock via gatekeeper.vin.field did not reveal the tab bar"
+        )
+        return true
+    }
+
+    /// Gatekeeper VIN field is addressable by accessibilityIdentifier.
+    @MainActor
+    func testGatekeeperVINFieldUsesAccessibilityIdentifier() throws {
+        let app = launchApp()
+        let field = gatekeeperVINField(in: app)
+        // Either the cover is up (field exists) or the session is already unlocked.
+        if field.waitForExistence(timeout: 5) {
+            XCTAssertEqual(field.identifier, "gatekeeper.vin.field")
+            XCTAssertTrue(field.isHittable || field.exists)
+        } else {
+            XCTAssertTrue(
+                app.tabBars.firstMatch.waitForExistence(timeout: 5),
+                "Neither gatekeeper.vin.field nor the tab bar appeared"
+            )
+        }
+    }
+
     /// Every tab must actually be reachable.
     ///
     /// The activity log was once fully built but linked from nowhere, so the app's own
@@ -46,6 +111,7 @@ final class PPSRVINCheckV2UITests: XCTestCase {
     @MainActor
     func testEveryTabIsReachable() throws {
         let app = launchApp()
+        _ = try unlockPastGatekeeperIfNeeded(app)
 
         let tabBar = app.tabBars.firstMatch
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "The tab bar never appeared")
@@ -64,6 +130,7 @@ final class PPSRVINCheckV2UITests: XCTestCase {
         // Prefer `-seedCards` once the app honours it; until then skip an empty
         // library instead of returning early (which was a false green).
         let app = launchApp(seedCards: true)
+        _ = try unlockPastGatekeeperIfNeeded(app)
 
         app.tabBars.firstMatch.buttons["Cards"].tap()
 

@@ -184,6 +184,12 @@ struct ExitCountryReadingTests {
 
 // MARK: - Whether the popup is shown
 
+/// Isolation note (E10): `ExitCountryGuard` has no injectable store — acceptance
+/// lives only in the `.shared` singleton's in-memory fields. A unique
+/// `UserDefaults` suite cannot help. These cases clear acceptance at the start
+/// of each test and run `.serialized` so parallel siblings cannot clobber the
+/// signature under test.
+@Suite(.serialized)
 @MainActor
 struct ExitCountryGuardWarningTests {
     private func reading(_ verdict: ExitCountryVerdict, ip: String = "198.51.100.4") -> ExitCountryReading {

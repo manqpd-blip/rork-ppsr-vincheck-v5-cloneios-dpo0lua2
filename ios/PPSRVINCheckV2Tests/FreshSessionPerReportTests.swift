@@ -11,6 +11,12 @@ import Foundation
 /// The default is resolved once per install and remembered, so the interesting
 /// cases are the two first-launch shapes (old data present or not) and the
 /// round trip of an explicit choice.
+///
+/// Isolation note (E10): `PersistenceService.shared` hard-codes
+/// `UserDefaults.standard`, so a unique suite cannot be injected without
+/// production API changes. These cases preserve/restore the touched keys and
+/// run `.serialized` so parallel tests do not race on `.standard`.
+@Suite(.serialized)
 @MainActor
 struct FreshSessionPerReportTests {
     /// The literals the app stores under, repeated here because the storage
