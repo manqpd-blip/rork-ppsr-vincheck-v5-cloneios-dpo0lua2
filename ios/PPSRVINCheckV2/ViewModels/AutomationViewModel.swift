@@ -3511,7 +3511,8 @@ final class AutomationViewModel {
         check.batchPosition = checks.count + 1
         checks.insert(check, at: 0)
 
-        singleCardTask = Task {
+        singleCardTask = Task { [weak self] in
+            guard let self else { return }
             configureEngine()
             isRunning = true
             backgroundActivity.setKeepScreenAwake(true)
@@ -5406,7 +5407,8 @@ final class AutomationViewModel {
             : description.localizedCapitalized
         runActivity.start(total: cardsToTest.count, label: pillLabel)
 
-        batchTask = Task {
+        batchTask = Task { [weak self] in
+            guard let self else { return }
             configureEngine()
 
             await withTaskGroup(of: Void.self) { group in
@@ -5821,6 +5823,28 @@ final class AutomationViewModel {
         }
         batchTask?.cancel()
         singleCardTask?.cancel()
+    }
+
+    /// Cuts off any in-flight run and waits for its tasks to drain before lock
+    /// replaces this ViewModel. Flushes the card library and sealed ledger so
+    /// a cancelled batch cannot race a freshly loaded snapshot on unlock.
+    func haltForLock() async {
+        if isRunning || isStartingRun {
+            if isRunning {
+                stopQueueNow()
+            } else {
+                isStopping = true
+                isCuttingOff = true
+                batchTask?.cancel()
+                singleCardTask?.cancel()
+            }
+        }
+        await batchTask?.value
+        await singleCardTask?.value
+        batchTask = nil
+        singleCardTask = nil
+        persistCards(allowingEmptyLibrary: true)
+        CardLedger.shared.flush()
     }
 
     /// Runs the card again in whatever mode the app is currently in.

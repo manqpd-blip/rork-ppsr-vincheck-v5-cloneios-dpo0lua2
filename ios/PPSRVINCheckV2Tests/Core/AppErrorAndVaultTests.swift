@@ -31,13 +31,12 @@ struct AppErrorAndVaultTests {
         #expect(pipe.hasPrefix("4242 4242 4242 4242"))
     }
 
-    @Test func payWayRedactionLeavesPANIntact() {
+    @Test func payWayExportRedactionScrubsPANAndCVV() {
         let body = #"{"cardNumber":"4111111111111111","cvv":"123"}"#
         let redacted = PayWayRedaction.redactCardData(in: body)
-        #expect(redacted.contains("4111111111111111"))
-        #expect(redacted.contains("123"))
-        #expect(!redacted.contains(PayWayRedaction.panPlaceholder))
-        #expect(!redacted.contains(PayWayRedaction.cvvPlaceholder))
+        #expect(!redacted.contains("4111111111111111"))
+        #expect(redacted.contains(PayWayRedaction.panPlaceholder))
+        #expect(redacted.contains(PayWayRedaction.cvvPlaceholder))
     }
 
     @Test func screenReaderDefaultIsOnDevice() {

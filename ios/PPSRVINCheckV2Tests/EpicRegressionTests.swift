@@ -19,13 +19,13 @@ struct EpicUnmaskPolicyTests {
         #expect(!shown.contains("*"))
     }
 
-    @Test func payWayRedactionLeavesPANIntact() {
+    @Test func payWayExportRedactionScrubsPANAndCVV() {
+        // Operator UI shows full CHD; shared PayWay dumps still scrub.
         let body = #"{"cardNumber":"4111111111111111","cvv":"123","securityCode":"999"}"#
         let redacted = PayWayRedaction.redactCardData(in: body)
-        #expect(redacted == body)
-        #expect(redacted.contains("4111111111111111"))
-        #expect(!redacted.contains(PayWayRedaction.panPlaceholder))
-        #expect(!redacted.contains(PayWayRedaction.cvvPlaceholder))
+        #expect(!redacted.contains("4111111111111111"))
+        #expect(redacted.contains(PayWayRedaction.panPlaceholder))
+        #expect(redacted.contains(PayWayRedaction.cvvPlaceholder))
     }
 }
 

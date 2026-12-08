@@ -311,9 +311,11 @@ final class CardLedger {
         saveTask?.cancel()
         saveTask = nil
         guard isDirty, let destination = fileURL else { return }
-        isDirty = false
         let rows = entriesByNumber.values.map { $0.storageDictionary() }
-        guard let data = try? JSONSerialization.data(withJSONObject: rows) else { return }
+        guard let data = try? JSONSerialization.data(withJSONObject: rows) else {
+            // Encoding failed — keep dirty so a later flush can retry.
+            return
+        }
         let directory = destination.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: directory.path) {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -323,9 +325,15 @@ final class CardLedger {
             sealed = try CardVault.seal(data)
         } catch {
             AppLog.failure(AppLog.persistence, "Card ledger seal failed", error: error)
+            // Leave isDirty set — authoritative rows must not evaporate after a seal miss.
             return
         }
-        try? sealed.write(to: destination, options: .atomic)
+        do {
+            try sealed.write(to: destination, options: .atomic)
+            isDirty = false
+        } catch {
+            AppLog.failure(AppLog.persistence, "Card ledger write failed", error: error)
+        }
     }
 
     private static func read(from url: URL?) -> [String: CardLedgerEntry] {

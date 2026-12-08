@@ -378,9 +378,10 @@ final class MoneyLedger {
         ) {
             await service.release(authorizationCode: code)
         }
+        // Favourable release closes the hold. An undetermined or failed release
+        // leaves it open so the operator can retry or check status — never mark
+        // settled on a shrug (MoneyActionTests lock this).
         if settled?.outcome.isFavourable == true {
-            markSettled(hold.id)
-        } else if settled?.outcome == .undetermined {
             markSettled(hold.id)
         }
         return settled

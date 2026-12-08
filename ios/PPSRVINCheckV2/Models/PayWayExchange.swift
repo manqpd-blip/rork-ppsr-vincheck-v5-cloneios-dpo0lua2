@@ -199,12 +199,38 @@ nonisolated enum PayWayRedaction {
         return text.replacingOccurrences(of: token, with: tokenPlaceholder)
     }
 
-    /// Product decision: leave PAN/CVV intact in exchange dumps — no card redaction.
+    /// Masks digit runs that look like PANs in free text / JSON bodies.
     ///
-    /// Session tokens are still folded via `foldToken` / `sanitize`. These
-    /// placeholders remain for older tests and callers that look them up by name.
+    /// Operator UI shows full CHD (product decision). Shared exports / troubleshoot
+    /// dumps still scrub PAN/CVV so Copy/Share cannot ship plaintext off-device.
+    /// Session tokens are folded separately via `foldToken` / `sanitize`.
     static func redactCardData(in text: String) -> String {
-        text
+        var out = ""
+        out.reserveCapacity(text.count)
+        var i = text.startIndex
+        while i < text.endIndex {
+            if text[i].isNumber {
+                var j = i
+                var count = 0
+                while j < text.endIndex, text[j].isNumber {
+                    j = text.index(after: j)
+                    count += 1
+                }
+                if (13...19).contains(count) {
+                    out.append(panPlaceholder)
+                } else {
+                    out.append(contentsOf: text[i..<j])
+                }
+                i = j
+            } else {
+                out.append(text[i])
+                i = text.index(after: i)
+            }
+        }
+        for key in ["\"cvv\"", "\"cvc\"", "\"cvn\"", "\"securityCode\""] {
+            out = replaceJSONStringValue(in: out, key: key, with: cvvPlaceholder)
+        }
+        return out
     }
 
     private static func replaceJSONStringValue(in text: String, key: String, with placeholder: String) -> String {

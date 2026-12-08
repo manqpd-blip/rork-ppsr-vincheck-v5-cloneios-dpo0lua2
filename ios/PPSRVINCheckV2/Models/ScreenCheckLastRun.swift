@@ -49,7 +49,13 @@ nonisolated enum ScreenCheckLastRunStore {
 
     static func record(_ run: ScreenCheckLastRun) {
         // Product decision: persist the full card label — no PAN masking.
+        // Cleared on lock via `clear()` so App Group CHD does not outlive the cover.
         guard let data = try? JSONEncoder().encode(run) else { return }
         defaults?.set(data, forKey: key)
+    }
+
+    /// Drops the last-run record from the App Group (called when locking).
+    static func clear() {
+        defaults?.removeObject(forKey: key)
     }
 }

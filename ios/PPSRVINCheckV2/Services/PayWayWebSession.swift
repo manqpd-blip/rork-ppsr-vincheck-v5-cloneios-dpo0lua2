@@ -304,6 +304,9 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
     }
 
     private func loadAndWaitForForm() async -> Bool {
+        // WKWebView pins proxy config at creation — rebuild when the live route
+        // generation moved under us (same rule as PPSRWebSession).
+        await adoptLiveRouteIfChanged()
         guard let webView = await makeWebView() else { return false }
         phase("Opening PayWay")
         // Authorize again immediately before load so a route flip between
@@ -323,6 +326,17 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
         // nothing.
         if loaded { onPageLoaded?() }
         return loaded
+    }
+
+    /// Tears down and rebuilds when `routeGeneration` has moved since this
+    /// WebView was configured — a Mullvad fallback/heal mid-payment must not
+    /// keep CHD on the abandoned proxy.
+    private func adoptLiveRouteIfChanged() async {
+        let live = NetworkController.shared.routeGeneration
+        guard configuredRouteGeneration != 0, configuredRouteGeneration != live else { return }
+        note("Route changed under PayWay — rebuilding the payment browser")
+        tearDown()
+        configuredRouteGeneration = 0
     }
 
     /// Told once the payment form is fully drawn, on the session that is
@@ -1069,6 +1083,7 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
         mainStatusCode = nil
         redirectCount = 0
         loadFailure = nil
+        configuredRouteGeneration = 0
         guard let store = dataStore else { return }
         dataStore = nil
         IncognitoShredder.shared.shredDetached(store, label: "way")

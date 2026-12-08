@@ -86,6 +86,10 @@ struct RootGateView: View {
                 // force quit mid-run can leave one behind, and it would otherwise
                 // sit on the Lock Screen reporting card counts while the app in
                 // front of it pretends to be a vehicle register.
+                // Halt in-flight runs and await their tasks before swapping the
+                // automation graph, so a cancelled batch cannot keep mutating /
+                // persisting against a replaced ViewModel.
+                await AppContainer.shared.automation.haltForLock()
                 await AppLockService.silenceEverySurface()
                 AppContainer.shared.replaceAutomation()
             }

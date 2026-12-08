@@ -42,6 +42,8 @@ enum AppLockService {
         // Card lines in App Group are as sensitive as the book — wipe them with
         // the cover so Control Centre / widgets cannot paste CHD while locked.
         NotchQuickStore.clearCardLines()
+        // Screen-check last-run stores a full brand+PAN label in the App Group.
+        ScreenCheckLastRunStore.clear()
         // Drop anything sitting on the system pasteboard while the cover is up.
         UIPasteboard.general.string = nil
 

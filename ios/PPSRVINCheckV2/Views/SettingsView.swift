@@ -132,14 +132,13 @@ struct SettingsView: View {
                 }
             }
         } footer: {
-            Text("Returns to the vehicle register screen and takes down the widget, the quick actions and any Lock Screen pill. Enter the unlock word to come back. Nothing is deleted.")
+            Text("Returns to the vehicle register screen and takes down the widget, the quick actions and any Lock Screen pill. Unlock with Face ID / Touch ID (or device passcode) to come back. Nothing is deleted.")
         }
     }
 
     private func relock() {
-        Task {
-            await AppLockService.silenceEverySurface()
-            isUnlocked = false
-        }
+        // Setting unlocked=false triggers RootGateView's lock path, which halts
+        // runs, silences surfaces, and replaces the automation graph.
+        isUnlocked = false
     }
 }

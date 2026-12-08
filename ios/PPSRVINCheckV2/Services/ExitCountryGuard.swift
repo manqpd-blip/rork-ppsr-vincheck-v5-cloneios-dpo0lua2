@@ -75,9 +75,10 @@ final class ExitCountryGuard {
         }
 
         // A second caller joins the check already running rather than starting a
-        // rival one — but only when it is for the same route generation. Joining
-        // a probe started before a fallback/heal would return a stale exit country.
-        if let inFlight, readingGeneration == generation || readingGeneration == 0 {
+        // rival one — but only when it is for the same route generation. Never
+        // join a probe whose generation is unknown (0) or stale: that reading
+        // was measured on a previous SOCKS/Direct session.
+        if let inFlight, readingGeneration == generation, readingGeneration != 0 {
             let joined = await inFlight.value
             let live = NetworkController.shared.liveRouteGeneration
             if live == generation {
