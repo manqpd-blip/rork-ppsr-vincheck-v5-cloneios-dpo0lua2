@@ -610,19 +610,23 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
 
         // Same post-answer path as a successful person handoff: re-validate
         // review (allowing robot-check wording), press Confirm, wait for bank.
+        // Any post-solve block returns nil so the caller can still hand the page
+        // to a person — a partial CapSolver win must not hard-fail the payment.
         let reviewBaseline = await bodyText() ?? ""
         await capture(Self.reviewCaption)
         let check = await checkReviewPage(charge, ignoringRobotComplaints: true)
         for line in check.notes { note(line) }
         if let stop = check.stopReason {
+            note("CapSolver answered but the review is still blocked (\(stop)) — handing over")
             await capture(Self.mismatchCaption)
-            return .failed(reason: stop)
+            return nil
         }
         let refusalBaseline = await bodyText() ?? reviewBaseline
         phase("Confirming payment")
         try? await Task.sleep(for: .milliseconds(400))
         guard await pressButton(inForm: Self.confirmForm, labelled: "confirm") else {
-            return .failed(reason: "The Confirm Payment button could not be found after CapSolver, so nothing was sent.")
+            note("Confirm Payment was not available after CapSolver — handing over")
+            return nil
         }
         phase("Waiting for the bank")
         let outcome = await readVerdict(baseline: reviewBaseline, refusalBaseline: refusalBaseline)

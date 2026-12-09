@@ -2303,6 +2303,16 @@ final class AutomationViewModel {
         guard !remaining.isEmpty else { return nil }
 
         let frame = activePlanFrame
+        let kind = frame?.kind ?? wavePlan?.kind ?? .ppsr
+        let completed: Int
+        switch kind {
+        case .ppsr:
+            completed = batchTally.total
+        case .tokenise:
+            completed = tokenTally.total
+        case .boatFacts:
+            completed = boatFactsTally.total
+        }
         return BatchWavePlan(
             remaining: remaining,
             wavesDone: frame?.wavesDone ?? max(0, currentWave - 1),
@@ -2310,10 +2320,10 @@ final class AutomationViewModel {
             label: frame?.label ?? "cards",
             cap: frame?.cap ?? batchCap.rawValue,
             waveRemainder: head.count,
-            waveCompleted: batchTally.total,
+            waveCompleted: completed,
             waveTotal: batchTotal,
             halt: halt,
-            kind: frame?.kind ?? wavePlan?.kind ?? .ppsr
+            kind: kind
         )
     }
 
@@ -2398,6 +2408,15 @@ final class AutomationViewModel {
             return
         }
 
+        // Tokenise validates before the plan is trimmed — a bad customer code
+        // after Continue must not orphan the wave that never started.
+        if plan.kind == .tokenise,
+           let complaint = PayAdvantageStore.customerCodeComplaint(payCustomerCode) {
+            log("Tokenisation not started — \(complaint)", level: .error)
+            tokenisationBlockedReason = complaint
+            return
+        }
+
         let byID = Dictionary(cards.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         // A card deleted since the run was parked simply drops out. Rebuilding the
         // list from ids rather than holding references is what makes that free.
@@ -2439,7 +2458,17 @@ final class AutomationViewModel {
         updated.halt = nil
         updated.kind = plan.kind
         wavePlan = updated.isEmpty ? nil : updated
-        activePlanFrame = updated
+        // Frame keeps the pre-trim wave metadata (label/cap/kind/wavesDone) so
+        // Tokenise/BoatFacts Stop can rebuild unfinished current-wave cards the
+        // same way PPSR resumePlan does.
+        activePlanFrame = BatchWavePlan(
+            remaining: rest.map(\.id),
+            wavesDone: plan.wavesDone,
+            originalTotal: plan.originalTotal,
+            label: plan.label,
+            cap: plan.cap,
+            kind: plan.kind
+        )
         BatchWaveStore.save(updated)
 
         let waveLabel = plan.label
@@ -3982,6 +4011,16 @@ final class AutomationViewModel {
         batchTotal = cardsToTest.count
         batchStartedAt = Date()
         backgroundActivity.setKeepScreenAwake(true)
+        // Wave-owned runs track unfinished cards so Stop can rebuild the plan.
+        if activePlanFrame?.kind == .tokenise {
+            unstartedWaveIDs = cardsToTest.map(\.id)
+            inFlightWaveIDs = []
+            cutOffWaveIDs = []
+        } else {
+            unstartedWaveIDs = []
+            inFlightWaveIDs = []
+            cutOffWaveIDs = []
+        }
 
         log(
             "Starting tokenisation: \(cardsToTest.count) card(s), one at a time, zero amount, no capture, no fees, customer \(payCustomerCode)",
@@ -3996,6 +4035,8 @@ final class AutomationViewModel {
             }
             runner.onCardFinished = { [weak self] card in
                 guard let self else { return }
+                self.unstartedWaveIDs.removeAll { $0 == card.id }
+                self.inFlightWaveIDs.removeAll { $0 == card.id }
                 if let record = card.tokenisation {
                     self.tokenisationRunRecords.append(record)
                     self.tokenisationRecords.insert(record, at: 0)
@@ -4074,18 +4115,31 @@ final class AutomationViewModel {
     /// Parks or clears the shared wave plan after a Tokenise/BoatFacts wave.
     ///
     /// Mirrors PPSR `finishBatch` checkpoint behaviour so Continue Next Wave
-    /// works for every batchable mode.
+    /// works for every batchable mode — including mid-wave Stop, which must
+    /// put unfinished current-wave cards back ahead of later waves.
     private func advanceParkedWaveAfterModeRun(stoppedEarly: Bool, kind: BatchWaveKind) {
+        let modeName = kind == .tokenise ? "Tokenise" : "BoatFacts"
         if stoppedEarly {
-            if var plan = wavePlan, plan.kind == kind, !plan.isEmpty {
+            if let plan = resumePlan(halt: .stopped), plan.kind == kind {
+                wavePlan = plan
+                BatchWaveStore.save(plan)
+                log(
+                    "\(modeName) stopped — \(plan.remaining.count) card(s) saved to resume from",
+                    level: .warning
+                )
+            } else if var plan = wavePlan, plan.kind == kind, !plan.isEmpty {
                 plan.halt = .stopped
                 wavePlan = plan
                 BatchWaveStore.save(plan)
                 log(
-                    "\(kind == .tokenise ? "Tokenise" : "BoatFacts") stopped — \(plan.remaining.count) card(s) saved to continue",
+                    "\(modeName) stopped — \(plan.remaining.count) card(s) saved to continue",
                     level: .warning
                 )
             }
+            activePlanFrame = nil
+            unstartedWaveIDs = []
+            inFlightWaveIDs = []
+            cutOffWaveIDs = []
             return
         }
         if var plan = wavePlan, plan.kind == kind, !plan.isEmpty {
@@ -4097,7 +4151,7 @@ final class AutomationViewModel {
             wavePlan = plan
             BatchWaveStore.save(plan)
             log(
-                "\(kind == .tokenise ? "Tokenise" : "BoatFacts") wave \(plan.wavesDone) finished — \(plan.remaining.count) card(s) parked for Continue",
+                "\(modeName) wave \(plan.wavesDone) finished — \(plan.remaining.count) card(s) parked for Continue",
                 level: .info
             )
         } else {
@@ -4105,6 +4159,9 @@ final class AutomationViewModel {
             BatchWaveStore.clear()
         }
         activePlanFrame = nil
+        unstartedWaveIDs = []
+        inFlightWaveIDs = []
+        cutOffWaveIDs = []
     }
 
     // MARK: - $Way runs
@@ -4427,6 +4484,16 @@ final class AutomationViewModel {
         batchStartedAt = Date()
         backgroundActivity.setKeepScreenAwake(true)
         lastDoubleCheckTally = nil
+        // Wave-owned runs track unfinished cards so Stop can rebuild the plan.
+        if !isProving, activePlanFrame?.kind == .boatFacts {
+            unstartedWaveIDs = cardsToTest.map(\.id)
+            inFlightWaveIDs = []
+            cutOffWaveIDs = []
+        } else {
+            unstartedWaveIDs = []
+            inFlightWaveIDs = []
+            cutOffWaveIDs = []
+        }
         // The pill follows a hull-report run exactly as it follows a PayWay
         // one: started here, refreshed per card, landed with the final tally.
         runActivity.start(total: cardsToTest.count, label: description.localizedCapitalized)
@@ -4464,8 +4531,10 @@ final class AutomationViewModel {
             runner.onTrace = { [weak self] line in
                 self?.boatFactsTrace.append(line)
             }
-            runner.onCardFinished = { [weak self] _ in
+            runner.onCardFinished = { [weak self] card in
                 guard let self else { return }
+                self.unstartedWaveIDs.removeAll { $0 == card.id }
+                self.inFlightWaveIDs.removeAll { $0 == card.id }
                 self.boatFactsTally = runner.tally
                 self.persistCards()
                 self.pushPaymentStyleRunActivity(
@@ -6077,7 +6146,9 @@ final class AutomationViewModel {
             attempts: attempts,
             failures: tally.dead
         )
-        if let snap = ExitIPFailureStore.snapshot(for: ip), snap.looksLikeIPBan {
+        if let snap = ExitIPFailureStore.snapshot(for: ip),
+           snap.looksLikeIPBan,
+           !snap.isAustralia {
             log(
                 "Exit IP \(ip) has \(snap.failures)/\(snap.attempts) fails — this address may be banned. Switch to an Australian VPN (Mullvad → Australia).",
                 level: .warning

@@ -22,6 +22,11 @@ nonisolated enum ExitIPFailureStore {
         var looksLikeIPBan: Bool {
             attempts >= 5 && failures == attempts
         }
+
+        /// Australian exits failing every check are usually dead cards, not an IP ban.
+        var isAustralia: Bool {
+            countryCode.uppercased() == "AU"
+        }
     }
 
     private static let defaultsKey = "exit_ip_failure_v1"
@@ -69,12 +74,15 @@ nonisolated enum ExitIPFailureStore {
     }
 
     /// Best current IP-ban suggestion, if any.
+    ///
+    /// Australian exits are excluded — a 100% fail rate there is almost always
+    /// the cards, not the address, so nudging to "switch VPN" would be wrong.
     static func banSuggestion(defaults: UserDefaults = .standard) -> Snapshot? {
         lock.lock()
         defer { lock.unlock() }
         return loadAll(defaults: defaults)
             .values
-            .filter(\.looksLikeIPBan)
+            .filter { $0.looksLikeIPBan && !$0.isAustralia }
             .sorted { $0.updatedAt > $1.updatedAt }
             .first
     }

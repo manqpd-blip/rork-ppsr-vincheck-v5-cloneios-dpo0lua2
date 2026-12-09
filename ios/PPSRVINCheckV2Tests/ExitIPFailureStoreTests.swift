@@ -35,4 +35,20 @@ struct ExitIPFailureStoreTests {
         #expect(ExitIPFailureStore.snapshot(for: "5.6.7.8", defaults: defaults)?.looksLikeIPBan == false)
         #expect(ExitIPFailureStore.banSuggestion(defaults: defaults) == nil)
     }
+
+    @Test func australianTotalFailIsNotSuggestedAsBan() {
+        let suite = "exit-ip-failure-au-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        ExitIPFailureStore.recordWave(
+            ip: "9.9.9.9",
+            countryCode: "AU",
+            attempts: 5,
+            failures: 5,
+            defaults: defaults
+        )
+        #expect(ExitIPFailureStore.snapshot(for: "9.9.9.9", defaults: defaults)?.looksLikeIPBan == true)
+        #expect(ExitIPFailureStore.banSuggestion(defaults: defaults) == nil)
+    }
 }
