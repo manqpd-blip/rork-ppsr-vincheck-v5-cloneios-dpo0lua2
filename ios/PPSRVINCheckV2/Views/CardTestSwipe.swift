@@ -18,11 +18,23 @@ struct CardTestSwipeButton: View {
     var body: some View {
         Button(action: action) {
             Label(
-                vm.tokeniseModeActive ? "Tokenise" : title,
-                systemImage: vm.tokeniseModeActive ? "creditcard.fill" : "arrow.clockwise"
+                swipeTitle,
+                systemImage: swipeSymbol
             )
         }
         .tint(.teal)
+    }
+
+    private var swipeTitle: String {
+        if vm.tokeniseModeActive { return "Tokenise" }
+        if vm.boatFactsModeActive { return "BoatFacts" }
+        return title
+    }
+
+    private var swipeSymbol: String {
+        if vm.tokeniseModeActive { return "creditcard.fill" }
+        if vm.boatFactsModeActive { return "sailboat.fill" }
+        return "arrow.clockwise"
     }
 }
 
@@ -52,7 +64,7 @@ struct ExitCountryWarning: ViewModifier {
 
     func body(content: Content) -> some View {
         content.alert(
-            "Is your VPN on?",
+            "Use an Australian VPN",
             isPresented: Binding(
                 get: { vm.exitCountryPrompt != nil },
                 set: { presented in
@@ -61,6 +73,9 @@ struct ExitCountryWarning: ViewModifier {
             ),
             presenting: vm.exitCountryPrompt
         ) { prompt in
+            Button("Open Mullvad") {
+                NetworkController.shared.openMullvadApp()
+            }
             Button("Continue Anyway") { vm.acceptExitCountry(prompt) }
             Button("Check Again") { vm.recheckExitCountry(from: prompt) }
             // Only where there is something to back out of. The warning shown on

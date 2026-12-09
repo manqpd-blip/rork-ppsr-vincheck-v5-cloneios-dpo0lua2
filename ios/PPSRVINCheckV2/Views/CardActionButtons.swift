@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The three small buttons every card row carries, side by side on its
-/// right: a PPSR shield, a PayWay card, and a BoatFacts sailboat.
+/// right: a PPSR shield, a PayWay card (with amount), and a BoatFacts sailboat.
 ///
 /// Quiet by design — a faint engraved circle, a low-contrast symbol, nothing
 /// that could be mistaken for the row's own badges or the result. Tapping one
@@ -13,86 +13,126 @@ struct CardActionButtons: View {
     let card: TestCard
 
     /// Pins the PayWay button's amount — the Verify list runs $20. Nil means
-    /// the mode bar's chosen amount, like every other PayWay path.
+    /// the chosen PayWay amount (`vm.wayAmount`).
     var wayAmountOverride: WayAmount? = nil
 
     var body: some View {
         HStack(spacing: 6) {
             CardActionButton(vm: vm, card: card, mode: .ppsr, amount: nil)
-            CardActionButton(vm: vm, card: card, mode: .way, amount: wayAmountOverride)
+            CardActionButton(vm: vm, card: card, mode: .way, amount: wayAmountOverride ?? vm.wayAmount)
             CardActionButton(vm: vm, card: card, mode: .boatFacts, amount: nil)
         }
         .fixedSize()
     }
 }
 
-/// One engraved circle. PPSR carries the shield the runs use everywhere else;
-/// PayWay carries the card; BoatFacts carries the sailboat.
+/// One engraved control. PPSR carries the shield; PayWay carries the card plus
+/// its charge amount; BoatFacts carries the sailboat.
 private struct CardActionButton: View {
     let vm: AutomationViewModel
     let card: TestCard
     let mode: CardRunMode
     let amount: WayAmount?
 
-    /// True while this exact card's single PayWay check is in flight: the
-    /// button shows the work and refuses a second tap that could only ask for
-    /// a second charge on a card already mid-payment.
+    /// True while this exact card's single PayWay check is in flight.
     private var wayCheckInFlight: Bool {
         mode == .way && vm.isWayCheckRunning(for: card)
+    }
+
+    /// True while this exact card's BoatFacts report is in flight.
+    private var boatFactsInFlight: Bool {
+        mode == .boatFacts && vm.isBoatFactsCheckRunning(for: card)
+    }
+
+    private var inFlight: Bool { wayCheckInFlight || boatFactsInFlight }
+
+    private var payWayAmount: WayAmount {
+        amount ?? vm.wayAmount
     }
 
     var body: some View {
         Button {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            vm.runSingleCard(card, mode: mode, amount: amount)
+            vm.runSingleCard(card, mode: mode, amount: mode == .way ? payWayAmount : amount)
         } label: {
             Group {
-                if wayCheckInFlight {
+                if inFlight {
                     ProgressView().tint(tint)
+                } else if mode == .way {
+                    VStack(spacing: 1) {
+                        Image(systemName: glyph)
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(payWayAmount.label)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(tint)
                 } else {
                     Image(systemName: glyph)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(tint)
                 }
             }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 28, height: 28)
+                .frame(width: mode == .way ? 36 : 28, height: mode == .way ? 32 : 28)
                 .background {
-                    Circle()
+                    RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
                         .fill(Color.primary.opacity(0.045))
                         .overlay {
-                            // The "engraved" edge: light from above, shadow
-                            // below, both hairline-thin.
-                            Circle().strokeBorder(
-                                LinearGradient(
-                                    colors: [
-                                        Color.white.opacity(0.35),
-                                        Color.black.opacity(0.20),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 0.8
-                            )
+                            RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(0.35),
+                                            Color.black.opacity(0.20),
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    ),
+                                    lineWidth: 0.8
+                                )
                         }
                         .overlay {
-                            if vm.isRunning {
-                                Circle().fill(Color.primary.opacity(0.04))
+                            if vm.isRunning && !inFlight {
+                                RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
+                                    .fill(Color.primary.opacity(0.04))
                             }
                         }
                 }
         }
         .buttonStyle(EngravedCircleButtonStyle())
-        // A wave already owns the queue — tapping would only log and no-op.
-        // Disable so the engraved look matches the real behaviour.
-        .disabled(wayCheckInFlight || vm.isRunning)
-        .accessibilityLabel(wayCheckInFlight
-            ? "PayWay check running on \(card.brand.rawValue) \(card.displayNumber)"
-            : "\(mode.label) — run \(card.brand.rawValue) \(card.displayNumber)")
-        .accessibilityHint(wayCheckInFlight
-            ? "A PayWay payment is going through on this card"
-            : vm.isRunning
-                ? "A run is in progress — start this card when the wave ends"
-                : "Runs this card on its own")
+        .disabled(inFlight || vm.isRunning)
+        .accessibilityLabel(accessibilityTitle)
+        .accessibilityHint(accessibilityHint)
+    }
+
+    private var accessibilityTitle: String {
+        if wayCheckInFlight {
+            return "PayWay \(payWayAmount.label) running on \(card.brand.rawValue) \(card.displayNumber)"
+        }
+        if boatFactsInFlight {
+            return "BoatFacts running on \(card.brand.rawValue) \(card.displayNumber)"
+        }
+        if mode == .way {
+            return "PayWay \(payWayAmount.label) — run \(card.brand.rawValue) \(card.displayNumber)"
+        }
+        return "\(mode.label) — run \(card.brand.rawValue) \(card.displayNumber)"
+    }
+
+    private var accessibilityHint: String {
+        if wayCheckInFlight {
+            return "A PayWay \(payWayAmount.label) payment is going through on this card"
+        }
+        if boatFactsInFlight {
+            return "A BoatFacts hull report is going through on this card"
+        }
+        if vm.isRunning {
+            return "A run is in progress — start this card when the wave ends"
+        }
+        if mode == .way {
+            return "Charges this card \(payWayAmount.label) on PayWay"
+        }
+        return "Runs this card on its own"
     }
 
     private var glyph: String {

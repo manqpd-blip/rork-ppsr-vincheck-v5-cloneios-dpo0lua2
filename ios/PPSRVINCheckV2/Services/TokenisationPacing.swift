@@ -18,14 +18,15 @@ import Foundation
 /// unison.
 nonisolated struct TokenisationPacing: Sendable {
     /// The delay between the first and second card, in milliseconds.
-    var baseDelayMs: Int = 1_200
+    /// Raised so long runs stay under Pay Advantage burst limits.
+    var baseDelayMs: Int = 2_000
     /// How much longer each subsequent inter-card wait grows, in milliseconds.
-    var growthMs: Int = 300
+    var growthMs: Int = 450
     /// The longest inter-card wait, in milliseconds.
-    var maxDelayMs: Int = 5_000
+    var maxDelayMs: Int = 8_000
     /// How long to wait before retrying a rate-limited card, in milliseconds:
-    /// roughly doubling, capped at a minute by the backoff helper.
-    var rateLimitBackoffMs: [Int] = [5_000, 10_000, 20_000, 40_000]
+    /// roughly doubling, with a longer schedule so a burst cools off fully.
+    var rateLimitBackoffMs: [Int] = [8_000, 16_000, 32_000, 60_000, 90_000]
 
     /// How many cards the current run has paced past. Reset by `beginRun`.
     private(set) var cardsSeen = 0

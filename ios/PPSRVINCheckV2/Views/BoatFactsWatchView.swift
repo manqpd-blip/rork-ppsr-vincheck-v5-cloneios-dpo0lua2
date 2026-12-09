@@ -73,6 +73,12 @@ struct BoatFactsWatchView: View {
                 .foregroundStyle(.teal)
             Text("Watching BoatFacts")
                 .font(.subheadline.weight(.semibold))
+            if vm.boatFactsInFlightCardIDs.count > 0 {
+                Text("· \(vm.boatFactsInFlightCardIDs.count) session\(vm.boatFactsInFlightCardIDs.count == 1 ? "" : "s")")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.teal)
+                    .contentTransition(.numericText())
+            }
             if !vm.boatFactsPhase.isEmpty {
                 Text("· \(vm.boatFactsPhase)")
                     .font(.subheadline)
@@ -87,6 +93,7 @@ struct BoatFactsWatchView: View {
                 .symbolEffect(.pulse)
         }
         .animation(.easeInOut(duration: 0.2), value: vm.boatFactsPhase)
+        .animation(.easeInOut(duration: 0.2), value: vm.boatFactsInFlightCardIDs.count)
     }
 
     private func watchMessage(_ title: String, icon: String, detail: String) -> some View {
