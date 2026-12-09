@@ -501,15 +501,22 @@ struct BatchResultSheet: View {
 
     private var actions: some View {
         VStack(spacing: 10) {
-            if result.working > 0 {
+            // Clipboard/export dump the full Working library (the post-run handoff),
+            // so the label must use that count — not this wave's newly-alive tally.
+            let workingLibraryCount = vm.workingCards.count
+            if workingLibraryCount > 0 {
                 Button {
                     UIPasteboard.general.string = vm.exportWorkingCards()
                     CopiedCardActivityController.shared.copiedSomethingElse()
                     didCopy = true
                 } label: {
-                    Label(didCopy ? "Copied \(result.working) card\(result.working == 1 ? "" : "s")" : "Copy \(result.working) working card\(result.working == 1 ? "" : "s")",
-                          systemImage: didCopy ? "checkmark" : "doc.on.doc.fill")
-                        .frame(maxWidth: .infinity)
+                    Label(
+                        didCopy
+                            ? "Copied \(workingLibraryCount) card\(workingLibraryCount == 1 ? "" : "s")"
+                            : "Copy \(workingLibraryCount) working card\(workingLibraryCount == 1 ? "" : "s")",
+                        systemImage: didCopy ? "checkmark" : "doc.on.doc.fill"
+                    )
+                    .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
