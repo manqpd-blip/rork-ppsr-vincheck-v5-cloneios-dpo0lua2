@@ -127,6 +127,18 @@ nonisolated enum SharedImportInbox {
         }
     }
 
+    /// Deletes every waiting shared file.
+    ///
+    /// Used when the cover locks: a shared spreadsheet is plaintext CHD in the
+    /// App Group, the same class of surface Live Activities and Notch card lines
+    /// already wipe. Leaving imports behind would let another App Group reader
+    /// recover a card list while the front door is locked.
+    static func clearAll() {
+        for file in pending() {
+            remove(file)
+        }
+    }
+
     // MARK: - Naming
 
     /// Strips what a file name cannot contain, and keeps it to a sane length.

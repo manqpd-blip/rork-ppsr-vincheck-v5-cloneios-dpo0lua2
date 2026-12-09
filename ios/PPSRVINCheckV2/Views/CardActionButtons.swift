@@ -82,13 +82,17 @@ private struct CardActionButton: View {
                 }
         }
         .buttonStyle(EngravedCircleButtonStyle())
-        .disabled(wayCheckInFlight)
+        // A wave already owns the queue — tapping would only log and no-op.
+        // Disable so the engraved look matches the real behaviour.
+        .disabled(wayCheckInFlight || vm.isRunning)
         .accessibilityLabel(wayCheckInFlight
             ? "PayWay check running on \(card.brand.rawValue) \(card.displayNumber)"
             : "\(mode.label) — run \(card.brand.rawValue) \(card.displayNumber)")
         .accessibilityHint(wayCheckInFlight
             ? "A PayWay payment is going through on this card"
-            : vm.isRunning ? "A run is in progress — this waits" : "Runs this card on its own")
+            : vm.isRunning
+                ? "A run is in progress — start this card when the wave ends"
+                : "Runs this card on its own")
     }
 
     private var glyph: String {

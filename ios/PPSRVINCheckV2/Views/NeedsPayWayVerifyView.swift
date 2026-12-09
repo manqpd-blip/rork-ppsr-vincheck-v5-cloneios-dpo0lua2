@@ -39,12 +39,14 @@ struct NeedsPayWayVerifyView: View {
                                     // The register that did NOT fail the card —
                                     // a contradicted fail is never re-tested on
                                     // the register the bank already contradicted.
-                                    Button {
-                                        vm.verifyByAlternativeRegister(on: card)
-                                    } label: {
-                                        Label(alternativeRegisterLabel(for: card), systemImage: "checkmark.shield")
+                                    if canOfferAlternativeVerify(for: card) {
+                                        Button {
+                                            vm.verifyByAlternativeRegister(on: card)
+                                        } label: {
+                                            Label(alternativeRegisterLabel(for: card), systemImage: "checkmark.shield")
+                                        }
+                                        .tint(.teal)
                                     }
-                                    .tint(.teal)
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) {
@@ -59,10 +61,12 @@ struct NeedsPayWayVerifyView: View {
                                     } label: {
                                         Label("PayWay verify at $20", systemImage: "dollarsign.circle")
                                     }
-                                    Button {
-                                        vm.verifyByAlternativeRegister(on: card)
-                                    } label: {
-                                        Label("Verify via \(alternativeRegisterLabel(for: card))", systemImage: "checkmark.shield")
+                                    if canOfferAlternativeVerify(for: card) {
+                                        Button {
+                                            vm.verifyByAlternativeRegister(on: card)
+                                        } label: {
+                                            Label("Verify via \(alternativeRegisterLabel(for: card))", systemImage: "checkmark.shield")
+                                        }
                                     }
                                     Divider()
                                     Button(role: .destructive) {
@@ -116,6 +120,16 @@ struct NeedsPayWayVerifyView: View {
         case .ppsr: "BoatFacts (\(BoatFactsRunner.amountLabel))"
         case .boatFacts, nil: "PPSR"
         }
+    }
+
+    /// False when the alternative register is BIN-blocked — the VM would only
+    /// log and return, so the swipe/menu must not offer a dead action.
+    private func canOfferAlternativeVerify(for card: TestCard) -> Bool {
+        let alternative: RegisterTest = switch card.verifyFailedRegister {
+        case .ppsr: .boatFacts
+        case .boatFacts, nil: .ppsr
+        }
+        return !BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: alternative)
     }
 
     // MARK: - The bar
