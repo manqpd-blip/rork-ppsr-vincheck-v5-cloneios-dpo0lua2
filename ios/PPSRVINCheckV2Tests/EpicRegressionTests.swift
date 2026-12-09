@@ -180,6 +180,23 @@ struct EpicNotchQuickStoreTests {
     }
 }
 
+// MARK: - Shared import lock wipe
+
+struct EpicSharedImportInboxTests {
+    @Test func clearAllRemovesPendingFiles() throws {
+        try #require(AppGroup.containerURL != nil)
+
+        let stored = try SharedImportInbox.store(
+            data: Data("4111111111111111|12|29|123\n".utf8),
+            originalName: "lock-wipe-probe.csv"
+        )
+        #expect(SharedImportInbox.pending().contains(where: { $0.id == stored.id }))
+
+        SharedImportInbox.clearAll()
+        #expect(SharedImportInbox.pending().isEmpty)
+    }
+}
+
 // MARK: - App lock phrase (DEBUG only)
 
 struct EpicAppLockPhraseTests {

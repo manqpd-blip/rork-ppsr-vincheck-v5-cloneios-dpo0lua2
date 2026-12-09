@@ -359,24 +359,37 @@ struct CardDetailRunTab: View {
                 // the register that never failed the card is the same evidence
                 // a paid payment is, at $15 rather than $20 when it is a
                 // BoatFacts report. Never the register that failed it.
-                Button {
-                    vm.verifyByAlternativeRegister(on: card)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "checkmark.shield")
-                        Text(verifyAlternativeButtonLabel)
+                // Hidden when the alternative register is BIN-blocked — the
+                // VM would only log and return, which looks like a dead button.
+                if canOfferAlternativeVerify {
+                    Button {
+                        vm.verifyByAlternativeRegister(on: card)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.shield")
+                            Text(verifyAlternativeButtonLabel)
+                        }
+                            .font(.subheadline.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Color.teal.opacity(0.16), in: .rect(cornerRadius: 10))
+                            .foregroundStyle(.teal)
                     }
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(Color.teal.opacity(0.16), in: .rect(cornerRadius: 10))
-                        .foregroundStyle(.teal)
+                    .buttonStyle(PressableButtonStyle())
+                    .disabled(vm.isRunning)
                 }
-                .buttonStyle(PressableButtonStyle())
-                .disabled(vm.isRunning)
             }
             .padding(.vertical, 4)
         }
+    }
+
+    /// True when the alternative-register button can actually start a run.
+    private var canOfferAlternativeVerify: Bool {
+        let alternative: RegisterTest = switch card.verifyFailedRegister {
+        case .ppsr: .boatFacts
+        case .boatFacts, nil: .ppsr
+        }
+        return !BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: alternative)
     }
 
     /// The alternative register's label, from the register that failed the

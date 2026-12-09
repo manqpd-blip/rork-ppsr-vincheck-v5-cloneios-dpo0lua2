@@ -951,7 +951,13 @@ final class AutomationViewModel {
     @discardableResult
     func adoptDroppedImport(_ dropped: DroppedImportFile) -> Bool {
         guard droppedImport == nil else {
-            SharedImportInbox.remove(dropped.file)
+            // Leave the file in the SharedImports inbox so the Dashboard waiting
+            // banner can open it after the current wizard finishes. Deleting it
+            // here permanently lost a second spreadsheet dropped mid-import.
+            log(
+                "Import already open — kept \(dropped.file.displayName) in the waiting inbox",
+                level: .warning
+            )
             return false
         }
         droppedImport = dropped.file
@@ -5839,10 +5845,16 @@ final class AutomationViewModel {
                 singleCardTask?.cancel()
             }
         }
+        // Double-check tokenise runs on its own Task and must drain before the
+        // automation graph is replaced — otherwise it keeps mutating / persisting
+        // against a ViewModel that is no longer on screen.
+        doubleCheckTask?.cancel()
         await batchTask?.value
         await singleCardTask?.value
+        await doubleCheckTask?.value
         batchTask = nil
         singleCardTask = nil
+        doubleCheckTask = nil
         persistCards(allowingEmptyLibrary: true)
         CardLedger.shared.flush()
     }
@@ -5891,14 +5903,14 @@ final class AutomationViewModel {
             retestOrdinary(card)
             return
         }
-        guard let failed = card.verifyFailedRegister else {
-            log(
-                "\(card.brand.rawValue) \(CardDigits.grouped(card.number)) — no register has failed it, so there is no alternative register to verify against. The $20 PayWay verify settles it.",
-                level: .info
-            )
-            return
+        // PayWay-only contradiction (no register failed it): offer PPSR — the
+        // register that has not spoken — matching the Verify UI affordance.
+        let alternative: RegisterTest
+        if let failed = card.verifyFailedRegister {
+            alternative = failed.alternative
+        } else {
+            alternative = .ppsr
         }
-        let alternative = failed.alternative
         guard !BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: alternative) else {
             log(
                 "\(card.brand.rawValue) \(CardDigits.grouped(card.number)) — \(alternative.displayName) verify skipped because BIN \(card.binPrefix) is marked not compatible with \(alternative.displayName). The $20 PayWay verify settles it instead.",
@@ -5915,7 +5927,7 @@ final class AutomationViewModel {
             startBoatFactsRun(on: [card], description: "BoatFacts verify")
         case .ppsr:
             log(
-                "Verify via \(alternative.displayName): \(card.brand.rawValue) \(CardDigits.grouped(card.number)) — a pass returns it to Working and marks BIN \(card.binPrefix) not compatible with BoatFacts",
+                "Verify via \(alternative.displayName): \(card.brand.rawValue) \(CardDigits.grouped(card.number)) — a pass returns it to Working\(card.verifyFailedRegister == .boatFacts ? " and marks BIN \(card.binPrefix) not compatible with BoatFacts" : "")",
                 level: .info
             )
             runSingleCard(card, mode: .ppsr)

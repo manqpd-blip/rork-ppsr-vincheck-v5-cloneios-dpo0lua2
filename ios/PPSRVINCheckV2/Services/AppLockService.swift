@@ -44,6 +44,9 @@ enum AppLockService {
         NotchQuickStore.clearCardLines()
         // Screen-check last-run stores a full brand+PAN label in the App Group.
         ScreenCheckLastRunStore.clear()
+        // Shared import files are plaintext card lists in the App Group — wipe
+        // them with the cover the same way card-book lines are wiped.
+        SharedImportInbox.clearAll()
         // Drop anything sitting on the system pasteboard while the cover is up.
         UIPasteboard.general.string = nil
 
