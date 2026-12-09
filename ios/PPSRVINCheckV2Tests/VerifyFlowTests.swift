@@ -54,6 +54,44 @@ struct VerifyFlowTests {
         #expect(card.failureCount == 1, "the fail is untouched")
     }
 
+    @Test func doubleCheckReviveDoesNotPromoteWorkingViaTokenise() {
+        let card = failedCard("4111111111111111")
+        #expect(card.status == .dead)
+        let record = TokenisationRecord.make(
+            cardID: card.id,
+            number: card.number,
+            brand: card.brand.rawValue,
+            formattedExpiry: card.formattedExpiry,
+            externalID: "test-revive",
+            outcome: .tokenised,
+            accountCode: "ACCT1",
+            cvv: card.cvv
+        )
+
+        card.applyTokenisation(record, promotesWorking: false)
+
+        #expect(card.status == .dead, "double-check revive must wait for Verify, not leap to Working")
+        #expect(card.tokenisation?.outcome == .tokenised)
+    }
+
+    @Test func standaloneTokeniseStillPromotesWorking() {
+        let card = failedCard("4000000000000002")
+        let record = TokenisationRecord.make(
+            cardID: card.id,
+            number: card.number,
+            brand: card.brand.rawValue,
+            formattedExpiry: card.formattedExpiry,
+            externalID: "test-promote",
+            outcome: .tokenised,
+            accountCode: "ACCT2",
+            cvv: card.cvv
+        )
+
+        card.applyTokenisation(record)
+
+        #expect(card.status == .working)
+    }
+
     @Test func settlingACardThatWasNeverWaitingDoesNothing() {
         let card = TestCard(number: "4111111111111111", expiryMonth: "12", expiryYear: "29", cvv: "123")
 

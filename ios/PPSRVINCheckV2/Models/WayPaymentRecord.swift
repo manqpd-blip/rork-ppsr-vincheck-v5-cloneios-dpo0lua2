@@ -334,7 +334,7 @@ nonisolated struct WayPaymentRecord: Identifiable, Sendable, Codable, Equatable 
 
     /// Said on every payment screen and in every report, in these words.
     static let resultDisclaimer =
-        "A payment result has no bearing on the card's PPSR result. Only a PPSR check decides that."
+        "A PayWay charge is not a PPSR search. An ordinary paid charge can mark the card Working; Needs PayWay Verify settle follows its own rule. Declines stay a badge only."
 
     /// How long the attempt took, as a person reads it.
     var durationLabel: String? {

@@ -238,7 +238,11 @@ final class DoubleCheckRunner {
                 status: status,
                 cvv: card.cvv
             )
-            card.applyTokenisation(record)
+            // Revive paths must not promote to Working — the register fail
+            // stands until PayWay Verify settles it. Pass confirmation may
+            // promote (card is already Working).
+            let promote = subject == .ppsrPass
+            card.applyTokenisation(record, promotesWorking: promote)
             recordSink(record)
             switch subject {
             case .ppsrPass:

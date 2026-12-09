@@ -4,8 +4,8 @@ import SwiftUI
 ///
 /// Reached from Settings. An unclear row carries the reference to quote to
 /// BoatFacts before anything is resent; nothing here ever rebuys a report on
-/// its own. A record never changes a card's status — this list is the whole
-/// of what a run leaves behind, besides the money.
+/// its own. Paid and declined reports write card status through
+/// `applyBoatFacts`; this list is the history those runs leave behind.
 struct BoatFactsResultsView: View {
     let vm: AutomationViewModel
 
@@ -48,7 +48,7 @@ struct BoatFactsResultsView: View {
                 } footer: {
                     Text(
                         "Reports are charged to the card at the moment BoatFacts accepts the payment. "
-                            + "A record never changes a card's status — only a PPSR check decides that."
+                            + "A paid report marks Working; a decline can mark Dead — same authority as a PPSR check."
                     )
                 }
 

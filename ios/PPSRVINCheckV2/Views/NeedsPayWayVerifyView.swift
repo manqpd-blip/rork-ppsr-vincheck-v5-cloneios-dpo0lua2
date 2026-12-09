@@ -2,11 +2,11 @@ import SwiftUI
 
 /// The Needs PayWay Verify list.
 ///
-/// A card here failed PPSR but tokenised successfully — the report said dead
-/// and the bank disagreed, so the question is settled the expensive way: with
-/// a real $20 payment. A paid payment returns the card to Working and
-/// remembers its range permanently as "ppsr ban?". A decline never removes a
-/// card — it stays in the list with its badge, waiting for a decision.
+/// A card here failed a register but tokenised successfully — the report said
+/// dead and the bank disagreed, so the question is settled the expensive way:
+/// with a real $20 payment. A paid payment returns the card to Working and
+/// remembers its range. A declined Verify charge clears membership (status
+/// stays as the register left it) per locked VerifyPolicy.
 struct NeedsPayWayVerifyView: View {
     let vm: AutomationViewModel
 
@@ -86,7 +86,7 @@ struct NeedsPayWayVerifyView: View {
                                 .font(.system(.caption, design: .monospaced, weight: .bold))
                         }
                     } footer: {
-                        Text("A paid $20 payment returns the card to Working and marks its BIN incompatible with the register that failed it (PPSR or BoatFacts). The other register can settle it instead: a pass there is the same evidence, and a fail there never writes the card off — the bank accepted it. A decline never removes a card — it stays here with its badge.")
+                        Text("A paid $20 payment returns the card to Working and marks its BIN incompatible with the register that failed it (PPSR or BoatFacts). The other register can settle it instead. A declined Verify charge leaves this list; the register status stands.")
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -122,14 +122,8 @@ struct NeedsPayWayVerifyView: View {
         }
     }
 
-    /// False when the alternative register is BIN-blocked — the VM would only
-    /// log and return, so the swipe/menu must not offer a dead action.
     private func canOfferAlternativeVerify(for card: TestCard) -> Bool {
-        let alternative: RegisterTest = switch card.verifyFailedRegister {
-        case .ppsr: .boatFacts
-        case .boatFacts, nil: .ppsr
-        }
-        return !BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: alternative)
+        card.canOfferAlternativeVerify
     }
 
     // MARK: - The bar

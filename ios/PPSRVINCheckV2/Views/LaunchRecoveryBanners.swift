@@ -212,7 +212,7 @@ struct ResultMigrationBanner: View {
     }
 
     private var detail: String {
-        var text = "\(report.summary). A payment or a stored card is a badge now — it never changes a card's result, and it can no longer keep a number out of an import."
+        var text = "\(report.summary). Payment and tokenise badges no longer keep a number out of an import on their own; paid PayWay / BoatFacts and Verify settle still write status when policy says so."
         if report.leftAlone > 0 {
             text += " \(report.leftAlone) card\(report.leftAlone == 1 ? "" : "s") judged by a real report \(report.leftAlone == 1 ? "was" : "were") left exactly as \(report.leftAlone == 1 ? "it was" : "they were")."
         }

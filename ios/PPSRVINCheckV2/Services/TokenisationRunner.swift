@@ -54,6 +54,9 @@ final class TokenisationRunner {
     private(set) var abortReason: String?
 
     var onLog: ((String, LogEntry.Level) -> Void)?
+    /// Called when a card leaves the queue and work begins — wave bookkeeping
+    /// moves it from unstarted to in-flight here.
+    var onCardStarted: ((TestCard) -> Void)?
     /// Called after a card settles, for saving and progress.
     var onCardFinished: ((TestCard) -> Void)?
     /// Where a record goes. The store by default; tests replace this.
@@ -133,6 +136,7 @@ final class TokenisationRunner {
                 )
             }
             if isStopped() || Task.isCancelled { break }
+            onCardStarted?(card)
             await process(card, service: service, customerCode: customerCode)
             onCardFinished?(card)
             if abortReason != nil {
@@ -152,9 +156,9 @@ final class TokenisationRunner {
         service: any TokenisationServicing,
         customerCode: String
     ) async {
-        // Busy, not judged. The card shows a spinner while this runs and is put
-        // back exactly as it was found whatever the bank says, because nothing
-        // here is a PPSR check and only a PPSR check decides a card.
+        // Busy while the bank answers. A tokenise success may promote Working
+        // via `applyTokenisation`; a decline stays badge-only. Verify routing
+        // and fail confirmation live in DoubleCheckRunner, not here.
         let endBusy = card.beginBusy()
         defer { endBusy() }
         // One reference per attempt: what a status check later asks by, and

@@ -139,6 +139,27 @@ nonisolated enum SharedImportInbox {
         }
     }
 
+    /// Clears the inbox and remembers how many files were wiped so unlock can
+    /// tell the user — silent loss of a shared spreadsheet felt like a bug.
+    @discardableResult
+    static func clearAllForLock(defaults: UserDefaults = .standard) -> Int {
+        let count = pending().count
+        clearAll()
+        if count > 0 {
+            defaults.set(count, forKey: lockClearedCountKey)
+        }
+        return count
+    }
+
+    private static let lockClearedCountKey = "shared_import_lock_cleared_count"
+
+    /// How many Shared Imports were wiped on the last lock, if any. Consuming.
+    static func takeLockClearedCount(defaults: UserDefaults = .standard) -> Int {
+        let count = defaults.integer(forKey: lockClearedCountKey)
+        defaults.removeObject(forKey: lockClearedCountKey)
+        return max(0, count)
+    }
+
     // MARK: - Naming
 
     /// Strips what a file name cannot contain, and keeps it to a sane length.

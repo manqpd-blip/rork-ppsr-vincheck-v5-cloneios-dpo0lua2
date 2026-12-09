@@ -611,17 +611,9 @@ final class AutomationViewModel {
 
     // MARK: - $Way
 
-    /// PayWay is single-item on demand only: it is triggered by a card's own
-    /// "Check Payway" button or the Card Details action, one card at a time.
-    /// There is no PayWay batch mode and no switch that makes every card action
-    /// pay — the flag that once owned that behaviour is retired, and every run
-    /// that used to peel off into a PayWay sequence now stays in the system the
-    /// user asked for.
-    var wayModeEnabled: Bool = false
-
-    /// Retired with the batch mode. Always false: no run routes to PayWay
-    /// implicitly any more — a payment happens when a card's own PayWay
-    /// button or Card Details action asks for one, one card at a time.
+    /// Retired: PayWay is single-item on demand only. Always false — a payment
+    /// happens when a card's own PayWay button or Card Details action asks for
+    /// one. The old batch-mode flag is no longer persisted.
     var wayModeActive: Bool { false }
 
     /// The amount every $Way payment asks the biller for. Four fixed figures —
@@ -1243,6 +1235,9 @@ final class AutomationViewModel {
     private var batchTask: Task<Void, Never>?
     /// Lone single-card PPSR check; cancelled with the batch on Stop Now.
     private var singleCardTask: Task<Void, Never>?
+    /// Authorize wait before a wave trims its plan — cancelled on lock / Stop Now
+    /// so a late authorize cannot start a wave after the graph is replaced.
+    private var waveAuthorizeTask: Task<Void, Never>?
     /// Claims a wave start before `authorizeTraffic`, so two taps cannot both trim the plan.
     private var isStartingRun = false
     private var batchTally = BatchTally()
@@ -1799,7 +1794,6 @@ final class AutomationViewModel {
             tokeniseModeEnabled = (settings.doubleCheckFailedWithTokenise || settings.boatFactsCheckEnabled)
                 ? false
                 : settings.tokeniseModeEnabled
-            wayModeEnabled = false
             if let amount = WayAmount(rawValue: settings.wayAmount) {
                 wayAmount = amount
             }
@@ -1940,7 +1934,6 @@ final class AutomationViewModel {
             autoPurgeVerifiedDead: autoPurgeVerifiedDead,
             freshSessionPerReport: freshSessionPerReport,
             tokeniseModeEnabled: tokeniseModeEnabled,
-            wayModeEnabled: wayModeEnabled,
             wayAmount: wayAmount.rawValue,
             wayLiveViewEnabled: wayLiveViewEnabled,
             boatFactsCheckEnabled: boatFactsCheckEnabled,
@@ -1969,9 +1962,15 @@ final class AutomationViewModel {
         }
     }
 
+    /// Settled Working library — excludes Needs PayWay Verify members even if
+    /// status was briefly Working (export / Notch / One-Tap must not ship them).
     var workingCards: [TestCard] {
-        cards.filter { $0.status == .working }
+        cards.filter { $0.status == .working && !$0.needsPayWayVerify }
     }
+
+    /// True while any money- or register-owning work is in flight, including
+    /// the tokenise double-check pass that does not set `isRunning`.
+    var isBusyRunning: Bool { isRunning || isDoubleChecking }
 
     /// The most recently passed working card's line, as the export writes it.
     ///
@@ -2385,17 +2384,23 @@ final class AutomationViewModel {
     /// half way through a nine-wave run should govern the *next* run, not silently
     /// resize the one already under way.
     private func runWave(from plan: BatchWavePlan) {
-        Task { [weak self] in
+        // Claim before authorize so two overlapping starts cannot both wait on
+        // the route and then both trim `wavePlan`.
+        guard !isBusyRunning, !isStartingRun else {
+            log("A run is already in progress", level: .warning)
+            return
+        }
+        isStartingRun = true
+        waveAuthorizeTask?.cancel()
+        waveAuthorizeTask = Task { [weak self] in
             guard let self else { return }
-            // Claim before authorize so two overlapping starts cannot both wait on
-            // the route and then both trim `wavePlan`.
-            guard !self.isRunning, !self.isStartingRun else {
-                self.log("A run is already in progress", level: .warning)
-                return
+            defer {
+                self.isStartingRun = false
+                self.waveAuthorizeTask = nil
             }
-            self.isStartingRun = true
             do {
                 let stamp = try await network.authorizeTraffic()
+                guard !Task.isCancelled, !self.isStopping else { return }
                 if !stamp.isPreferred {
                     self.log(
                         "Starting on the phone's own network — \(stamp.mode.displayName) is being re-established, and results will be tagged until it is",
@@ -2405,14 +2410,14 @@ final class AutomationViewModel {
             } catch {
                 // Only Strict reaches here. With it off, a degraded route reports a
                 // fallback rather than refusing, so a run is never lost to a wobble.
-                self.isStartingRun = false
+                guard !Task.isCancelled else { return }
                 self.networkBlockMessage = error.localizedDescription
                 self.showNetworkBlockAlert = true
                 self.log("Run blocked by Strict: \(error.localizedDescription)", level: .error)
                 return
             }
+            guard !Task.isCancelled, !self.isStopping, !self.isBusyRunning else { return }
             self.runAuthorizedWave(from: plan)
-            self.isStartingRun = false
         }
     }
 
@@ -2420,7 +2425,7 @@ final class AutomationViewModel {
         // Checked before the plan is trimmed, not after. Splitting first and then
         // discovering a run was already going would leave the plan short of the
         // wave that never started.
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -3493,7 +3498,7 @@ final class AutomationViewModel {
     /// same logs, same evidence, same guards — and a run already in progress
     /// is told to the user rather than silently swallowed.
     func runSingleCard(_ card: TestCard, mode: CardRunMode, amount: WayAmount? = nil) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log(
                 "A run is already in progress — \(card.brand.rawValue) \(CardDigits.grouped(card.number)) waits for it to end",
                 level: .warning
@@ -3536,7 +3541,7 @@ final class AutomationViewModel {
     /// happens in `finishWayRun` when the records land. PayWay is strictly
     /// single-item on demand, so this is one card and only ever one card.
     func runVerifyPayWay(on card: TestCard) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -3562,6 +3567,10 @@ final class AutomationViewModel {
         // same card. Claiming the card is the check now: the second tap finds it
         // already testing and stops.
         guard card.status != .testing else { return }
+        guard !isDoubleChecking else {
+            log("A tokenise confirmation pass is still running — wait for it to end", level: .warning)
+            return
+        }
         guard !isRunning || activeTestCount < runConcurrency else {
             log("Max concurrency reached", level: .warning)
             return
@@ -3574,6 +3583,10 @@ final class AutomationViewModel {
         // concurrency guard above has to see this check before the next tap
         // reaches it.
         activeTestCount += 1
+        // Claim the run synchronously so PayWay / BoatFacts cannot start in the
+        // gap before the Task body sets isRunning.
+        isRunning = true
+        backgroundActivity.setKeepScreenAwake(true)
 
         let check = VINCheck(
             vin: vin,
@@ -3589,8 +3602,6 @@ final class AutomationViewModel {
         singleCardTask = Task { [weak self] in
             guard let self else { return }
             configureEngine()
-            isRunning = true
-            backgroundActivity.setKeepScreenAwake(true)
             let outcome = await engine.runCheck(check, timeout: testTimeout)
             activeTestCount -= 1
 
@@ -3807,7 +3818,7 @@ final class AutomationViewModel {
             log("No \(description) to run", level: .warning)
             return
         }
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -3987,7 +3998,7 @@ final class AutomationViewModel {
     /// single-card surface — the card page, the swipe action — behaves like a
     /// run of one.
     func tokeniseSingleCard(_ card: TestCard) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -4049,6 +4060,13 @@ final class AutomationViewModel {
             let runner = self.tokenisationRunner
             runner.onLog = { [weak self] message, level in
                 self?.log(message, level: level)
+            }
+            runner.onCardStarted = { [weak self] card in
+                guard let self else { return }
+                self.unstartedWaveIDs.removeAll { $0 == card.id }
+                if !self.inFlightWaveIDs.contains(card.id) {
+                    self.inFlightWaveIDs.append(card.id)
+                }
             }
             runner.onCardFinished = { [weak self] card in
                 guard let self else { return }
@@ -4209,7 +4227,7 @@ final class AutomationViewModel {
             onFinished?()
             return
         }
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             onFinished?()
             return
@@ -4364,9 +4382,18 @@ final class AutomationViewModel {
         let riskLine = atRisk > 0
             ? " \(lastWaySummary?.atRiskLabel ?? "") is unconfirmed and may also have gone through."
             : ""
-        let statusOutcomeLine = settledVerifyCount > 0
-            ? "\(settledVerifyCount) Verify card\(settledVerifyCount == 1 ? "" : "s") returned to Working; other cards' statuses are unchanged."
-            : "No card's status changed: PayWay records tally independently unless settling a Verify card."
+        let ordinaryPaid = wayRunRecords.filter { $0.outcome == .paid && !$0.isProvingPayment }.count
+        let statusOutcomeLine: String
+        if settledVerifyCount > 0 {
+            statusOutcomeLine =
+                "\(settledVerifyCount) Verify card\(settledVerifyCount == 1 ? "" : "s") answered; "
+                + "ordinary paid charges also promote to Working."
+        } else if ordinaryPaid > 0 {
+            statusOutcomeLine =
+                "\(ordinaryPaid) paid card\(ordinaryPaid == 1 ? "" : "s") moved to Working / Passed."
+        } else {
+            statusOutcomeLine = "No Working promotions this run."
+        }
         log(
             "PayWay complete: \(summaryText) at \(wayRunAmount.label) each — \(spent) confirmed spent.\(riskLine) \(statusOutcomeLine)",
             level: stoppedEarly ? .warning : .success
@@ -4388,47 +4415,58 @@ final class AutomationViewModel {
 
     // MARK: - What a payment settles
 
-    /// Settles every Needs PayWay Verify card this run paid, and remembers its
-    /// range for good.
+    /// Settles every Needs PayWay Verify card this run answered.
     ///
-    /// A paid payment is the answer the verify list was waiting on: the card
-    /// returns to Working, and the range earns its permanent "ppsr ban?"
-    /// memory so future cards with the same range are offered PayWay instead.
+    /// Paid → Working + BIN mark. Declined → leave Verify (status unchanged)
+    /// per locked `VerifyPolicy.failClearsMembership`.
     @discardableResult
     private func settleVerifyOutcomes(records: [WayPaymentRecord]) -> Int {
         var settled = 0
-        for record in records where record.outcome == .paid {
+        var returnedToWorking = 0
+        for record in records {
             guard let card = cards.first(where: { $0.id == record.cardID }),
                   card.needsPayWayVerify else { continue }
-            let failedRegister = card.verifyFailedRegister
-            card.settleVerification(passed: true)
-            settled += 1
             let shown = "\(card.brand.rawValue) \(CardDigits.grouped(card.number))"
-            switch failedRegister {
-            case .ppsr:
-                PPSRBanStore.mark(bin: card.binPrefix)
+            switch record.outcome {
+            case .paid:
+                let failedRegister = card.verifyFailedRegister
+                card.settleVerification(passed: true)
+                settled += 1
+                returnedToWorking += 1
+                switch failedRegister {
+                case .ppsr:
+                    PPSRBanStore.mark(bin: card.binPrefix)
+                    log(
+                        "\(shown) — PayWay paid, settling Verify: back to Working. BIN \(card.binPrefix) is marked not compatible with PPSR.",
+                        level: .success
+                    )
+                case .boatFacts:
+                    BINCompatibilityStore.shared.markIncompatible(bin: card.binPrefix, with: .boatFacts)
+                    log(
+                        "\(shown) — PayWay paid, settling Verify: back to Working. BIN \(card.binPrefix) is marked not compatible with BoatFacts.",
+                        level: .success
+                    )
+                case nil:
+                    log("\(shown) — PayWay paid, settling Verify: back to Working.", level: .success)
+                }
+            case .declined:
+                card.settleVerification(passed: false)
+                settled += 1
                 log(
-                    "\(shown) — PayWay paid, settling Verify: back to Working. BIN \(card.binPrefix) is marked not compatible with PPSR.",
-                    level: .success
+                    "\(shown) — PayWay declined the Verify charge. Left Verify; status stays as the register left it.",
+                    level: .warning
                 )
-            case .boatFacts:
-                BINCompatibilityStore.shared.markIncompatible(bin: card.binPrefix, with: .boatFacts)
-                log(
-                    "\(shown) — PayWay paid, settling Verify: back to Working. BIN \(card.binPrefix) is marked not compatible with BoatFacts.",
-                    level: .success
-                )
-            case nil:
-                log(
-                    "\(shown) — PayWay paid, settling Verify: back to Working.",
-                    level: .success
-                )
+            case .undetermined, .failed:
+                break
             }
         }
         if settled > 0 {
-            log(
-                "\(settled) verified card\(settled == 1 ? "" : "s") returned to Working.",
-                level: .success
-            )
+            if returnedToWorking > 0 {
+                log(
+                    "\(returnedToWorking) verified card\(returnedToWorking == 1 ? "" : "s") returned to Working.",
+                    level: .success
+                )
+            }
             persistCards()
         }
         return settled
@@ -4478,7 +4516,7 @@ final class AutomationViewModel {
             onFinished?()
             return
         }
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             onFinished?()
             return
@@ -4566,6 +4604,12 @@ final class AutomationViewModel {
                 guard let self else { return }
                 if inFlight {
                     self.boatFactsInFlightCardIDs.insert(card.id)
+                    // Match PPSR wave bookkeeping: leave "never started" the
+                    // moment work begins so Stop rebuilds from in-flight first.
+                    self.unstartedWaveIDs.removeAll { $0 == card.id }
+                    if !self.inFlightWaveIDs.contains(card.id) {
+                        self.inFlightWaveIDs.append(card.id)
+                    }
                 } else {
                     self.boatFactsInFlightCardIDs.remove(card.id)
                     self.boatFactsCardPhases.removeValue(forKey: card.id)
@@ -4586,7 +4630,12 @@ final class AutomationViewModel {
             // The page trace lands here as it happens: the test-check sheet
             // reads it live, and the flow log exports it whole.
             runner.onTrace = { [weak self] line in
-                self?.boatFactsTrace.append(line)
+                guard let self else { return }
+                self.boatFactsTrace.append(line)
+                let overflow = self.boatFactsTrace.count - Self.flowLogEntryLimit
+                if overflow > 0 {
+                    self.boatFactsTrace.removeFirst(overflow)
+                }
             }
             runner.onCardFinished = { [weak self] card in
                 guard let self else { return }
@@ -4861,7 +4910,7 @@ final class AutomationViewModel {
     /// it is watching the new fill path and the approval detection work on
     /// a real page, which the trace shows live and the flow log exports.
     func startBoatFactsTestCheck(on card: TestCard) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -5084,11 +5133,17 @@ final class AutomationViewModel {
                     uniquingKeysWith: { first, _ in first }
                 )
                 let due = batch.compactMap { id -> TestCard? in
-                    guard let card = byID[id] else { return nil }
-                    if batchSubjects[id] == .payWayDecline || batchSubjects[id] == .boatFactsDecline {
-                        return card.status != .testing ? card : nil
+                    guard let card = byID[id], card.status != .testing else { return nil }
+                    switch batchSubjects[id] {
+                    case .ppsrPass:
+                        return card.isEligibleForConfirmation ? card : nil
+                    case .ppsrFail, .boatFactsDecline:
+                        return card.isEligibleForSecondOpinion ? card : nil
+                    case .payWayDecline:
+                        return card
+                    case nil:
+                        return card.isEligibleForConfirmation ? card : nil
                     }
-                    return card.isEligibleForConfirmation ? card : nil
                 }
                 guard !due.isEmpty else { continue }
 
@@ -5583,7 +5638,7 @@ final class AutomationViewModel {
             log("No \(description) to run", level: .warning)
             return
         }
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress", level: .warning)
             return
         }
@@ -6038,6 +6093,7 @@ final class AutomationViewModel {
         }
         batchTask?.cancel()
         singleCardTask?.cancel()
+        waveAuthorizeTask?.cancel()
     }
 
     /// Cuts off any in-flight run and waits for its tasks to drain before lock
@@ -6052,15 +6108,19 @@ final class AutomationViewModel {
                 isCuttingOff = true
                 batchTask?.cancel()
                 singleCardTask?.cancel()
+                waveAuthorizeTask?.cancel()
             }
         }
         // Double-check tokenise runs on its own Task and must drain before the
         // automation graph is replaced — otherwise it keeps mutating / persisting
         // against a ViewModel that is no longer on screen.
         doubleCheckTask?.cancel()
+        waveAuthorizeTask?.cancel()
+        await waveAuthorizeTask?.value
         await batchTask?.value
         await singleCardTask?.value
         await doubleCheckTask?.value
+        waveAuthorizeTask = nil
         batchTask = nil
         singleCardTask = nil
         doubleCheckTask = nil
@@ -6194,8 +6254,12 @@ final class AutomationViewModel {
 
     /// Records wave failures against the current exit IP for ban heuristics.
     private func recordExitIPFailureIfNeeded(tally: BatchTally) {
-        let attempts = tally.working + tally.dead
+        // Requeues (connection / stall / infra) used to be invisible here, so a
+        // wave that only bounced never fed the ban heuristic. Count them with
+        // dead institution fails; working passes still dilute the rate.
+        let attempts = tally.working + tally.dead + tally.requeued
         guard attempts > 0 else { return }
+        let failures = tally.dead + tally.requeued
         let reading = ExitCountryGuard.shared.freshReading
         let ip = reading?.ip ?? ""
         guard !ip.isEmpty else { return }
@@ -6203,7 +6267,7 @@ final class AutomationViewModel {
             ip: ip,
             countryCode: reading?.countryCode ?? "",
             attempts: attempts,
-            failures: tally.dead
+            failures: failures
         )
         if let snap = ExitIPFailureStore.snapshot(for: ip),
            snap.looksLikeIPBan,

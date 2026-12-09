@@ -892,20 +892,15 @@ final class TestCard: Identifiable {
         }
     }
 
-    /// Records a tokenisation outcome on the card and in the permanent ledger.
-    ///
-    /// The single place a tokenisation result is fastened to a card, so no path —
-    /// a run, the one-press chain, or a later status check — can attach one
-    /// without it also being remembered for good.
     /// Records a tokenisation outcome on the card.
     ///
-    /// A successful store is a bank acceptance — the same class of evidence a
-    /// PPSR pass or BoatFacts paid report is — so the card moves to Working /
-    /// Passed. Declines and unclear endings stay badge-only so a soft refuse
-    /// cannot write the card off.
-    func applyTokenisation(_ record: TokenisationRecord) {
+    /// A successful store is bank acceptance. Standalone Tokenise runs promote
+    /// to Working / Passed. Double-check revive paths pass `promotesWorking:
+    /// false` so a contradicted register fail stays Dead and moves to Needs
+    /// PayWay Verify instead of leaping into Working.
+    func applyTokenisation(_ record: TokenisationRecord, promotesWorking: Bool = true) {
         tokenisation = record
-        guard record.outcome == .tokenised else { return }
+        guard record.outcome == .tokenised, promotesWorking else { return }
         status = .working
         retestMark = nil
         needsPayWayVerify = false
@@ -915,6 +910,19 @@ final class TestCard: Identifiable {
             source: .tokenisation,
             note: record.accountCode.map { "Stored as \($0)" } ?? "Tokenised"
         )
+    }
+
+    /// Alternative register for Needs PayWay Verify — never the one that failed.
+    var alternativeVerifyRegister: RegisterTest {
+        switch verifyFailedRegister {
+        case .ppsr: .boatFacts
+        case .boatFacts, nil: .ppsr
+        }
+    }
+
+    /// False when the alternative register is BIN-blocked (would only log).
+    var canOfferAlternativeVerify: Bool {
+        !BINCompatibilityStore.shared.isIncompatible(bin: binPrefix, with: alternativeVerifyRegister)
     }
 
     /// Writes a paid-register verdict into the ledger that outlives this card.

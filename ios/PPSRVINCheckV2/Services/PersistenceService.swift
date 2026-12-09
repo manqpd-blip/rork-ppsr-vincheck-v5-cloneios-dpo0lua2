@@ -35,10 +35,6 @@ nonisolated struct StoredSettings: Sendable {
     /// PPSR report. Off by default — an absent key reads as false, so an
     /// update can never change what a run means by itself.
     var tokeniseModeEnabled: Bool
-    /// Whether card actions pay the PayWay biller page instead. Off by
-    /// default — an absent key reads as false, so an update can never turn
-    /// spending on by itself.
-    var wayModeEnabled: Bool = false
     /// The amount every $Way payment asks for, as its raw dollar figure.
     var wayAmount: Int = 50
     /// Whether the PayWay page is shown while a $Way run is going. On by
@@ -865,7 +861,6 @@ final class PersistenceService {
         autoPurgeVerifiedDead: Bool = true,
         freshSessionPerReport: Bool = true,
         tokeniseModeEnabled: Bool = false,
-        wayModeEnabled: Bool = false,
         wayAmount: Int = 50,
         wayLiveViewEnabled: Bool = true,
         boatFactsCheckEnabled: Bool = false,
@@ -895,7 +890,8 @@ final class PersistenceService {
             "autoPurgeVerifiedDead": autoPurgeVerifiedDead,
             "freshSessionPerReport": freshSessionPerReport,
             "tokeniseModeEnabled": tokeniseModeEnabled,
-            "wayModeEnabled": wayModeEnabled,
+            // Retired batch-PayWay flag — drop any leftover key on save.
+            "wayModeEnabled": false,
             "wayAmount": wayAmount,
             "wayLiveViewEnabled": wayLiveViewEnabled,
             "boatFactsCheckEnabled": boatFactsCheckEnabled,
@@ -1012,7 +1008,6 @@ final class PersistenceService {
             freshSessionPerReport: dict["freshSessionPerReport"] as? Bool
                 ?? Self.resolveFreshSessionDefault(),
             tokeniseModeEnabled: dict["tokeniseModeEnabled"] as? Bool ?? false,
-            wayModeEnabled: dict["wayModeEnabled"] as? Bool ?? false,
             wayAmount: dict["wayAmount"] as? Int ?? 50,
             wayLiveViewEnabled: dict["wayLiveViewEnabled"] as? Bool ?? true,
             boatFactsCheckEnabled: dict["boatFactsCheckEnabled"] as? Bool ?? false,

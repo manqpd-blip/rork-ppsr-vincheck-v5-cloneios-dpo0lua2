@@ -383,13 +383,8 @@ struct CardDetailRunTab: View {
         }
     }
 
-    /// True when the alternative-register button can actually start a run.
     private var canOfferAlternativeVerify: Bool {
-        let alternative: RegisterTest = switch card.verifyFailedRegister {
-        case .ppsr: .boatFacts
-        case .boatFacts, nil: .ppsr
-        }
-        return !BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: alternative)
+        card.canOfferAlternativeVerify
     }
 
     /// The alternative register's label, from the register that failed the

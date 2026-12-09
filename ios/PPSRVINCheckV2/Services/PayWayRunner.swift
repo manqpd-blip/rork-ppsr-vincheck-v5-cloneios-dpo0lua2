@@ -170,9 +170,9 @@ final class PayWayRunner {
 
     /// One card, start to finish. The only way a card is ever paid.
     private func process(_ card: TestCard, amount: WayAmount) async {
-        // Busy, not judged. A payment is not a PPSR check, so the card shows a
-        // spinner and is put back exactly as it was found — whatever the bank
-        // says. What the bank said lands on the card as a badge instead.
+        // Busy while the bank answers. An ordinary paid charge promotes Working
+        // via `applyPayment`; Verify settle goes through `settleVerification`.
+        // Declines / unclear / nothing-sent stay badge-only.
         let endBusy = card.beginBusy()
         defer { endBusy() }
 
@@ -254,8 +254,8 @@ final class PayWayRunner {
                 trace: trace,
                 isProvingPayment: self.isProvingRun
             )
-            // The badge, and only the badge. Nothing here touches the card's
-            // result — that is the whole point of this mode existing.
+            // `applyPayment` writes the badge and, for an ordinary paid charge,
+            // promotes Working. Verify settle stays on `settleVerification`.
             card.applyPayment(record)
             self.recordSink(record)
         }

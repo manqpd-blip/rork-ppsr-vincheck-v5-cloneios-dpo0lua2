@@ -170,7 +170,7 @@ struct DashboardRunControl: View {
 
     /// A run can only start when there is a queue and nothing already running.
     private var canStartRun: Bool {
-        !vm.isRunning && !vm.orderedQueue.isEmpty
+        !vm.isBusyRunning && !vm.orderedQueue.isEmpty
     }
 
     private var startButtonTitle: String {

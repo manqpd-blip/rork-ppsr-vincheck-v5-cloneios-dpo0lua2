@@ -46,6 +46,12 @@ private struct CardActionButton: View {
 
     private var inFlight: Bool { wayCheckInFlight || boatFactsInFlight }
 
+    /// PPSR single-card busy uses `.testing` the same way the other modes use
+    /// their in-flight sets.
+    private var ppsrInFlight: Bool {
+        mode == .ppsr && card.status == .testing
+    }
+
     private var payWayAmount: WayAmount {
         amount ?? vm.wayAmount
     }
@@ -56,7 +62,7 @@ private struct CardActionButton: View {
             vm.runSingleCard(card, mode: mode, amount: mode == .way ? payWayAmount : amount)
         } label: {
             Group {
-                if inFlight {
+                if inFlight || ppsrInFlight {
                     ProgressView().tint(tint)
                 } else if mode == .way {
                     VStack(spacing: 1) {
@@ -68,15 +74,25 @@ private struct CardActionButton: View {
                             .minimumScaleFactor(0.7)
                     }
                     .foregroundStyle(tint)
+                } else if mode == .boatFacts {
+                    VStack(spacing: 1) {
+                        Image(systemName: glyph)
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(BoatFactsRunner.amountLabel)
+                            .font(.system(size: 8, weight: .bold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .foregroundStyle(tint)
                 } else {
                     Image(systemName: glyph)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(tint)
                 }
             }
-                .frame(width: mode == .way ? 36 : 28, height: mode == .way ? 32 : 28)
+                .frame(width: (mode == .way || mode == .boatFacts) ? 36 : 28, height: (mode == .way || mode == .boatFacts) ? 32 : 28)
                 .background {
-                    RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: (mode == .way || mode == .boatFacts) ? 10 : 14, style: .continuous)
                         .fill(Color.primary.opacity(0.045))
                         .overlay {
                             RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
@@ -93,15 +109,15 @@ private struct CardActionButton: View {
                                 )
                         }
                         .overlay {
-                            if vm.isRunning && !inFlight {
-                                RoundedRectangle(cornerRadius: mode == .way ? 10 : 14, style: .continuous)
+                            if vm.isBusyRunning && !inFlight && !ppsrInFlight {
+                                RoundedRectangle(cornerRadius: (mode == .way || mode == .boatFacts) ? 10 : 14, style: .continuous)
                                     .fill(Color.primary.opacity(0.04))
                             }
                         }
                 }
         }
         .buttonStyle(EngravedCircleButtonStyle())
-        .disabled(inFlight || vm.isRunning)
+        .disabled(inFlight || ppsrInFlight || vm.isBusyRunning)
         .accessibilityLabel(accessibilityTitle)
         .accessibilityHint(accessibilityHint)
     }
@@ -111,10 +127,16 @@ private struct CardActionButton: View {
             return "PayWay \(payWayAmount.label) running on \(card.brand.rawValue) \(card.displayNumber)"
         }
         if boatFactsInFlight {
-            return "BoatFacts running on \(card.brand.rawValue) \(card.displayNumber)"
+            return "BoatFacts \(BoatFactsRunner.amountLabel) running on \(card.brand.rawValue) \(card.displayNumber)"
+        }
+        if ppsrInFlight {
+            return "PPSR running on \(card.brand.rawValue) \(card.displayNumber)"
         }
         if mode == .way {
             return "PayWay \(payWayAmount.label) — run \(card.brand.rawValue) \(card.displayNumber)"
+        }
+        if mode == .boatFacts {
+            return "BoatFacts \(BoatFactsRunner.amountLabel) — run \(card.brand.rawValue) \(card.displayNumber)"
         }
         return "\(mode.label) — run \(card.brand.rawValue) \(card.displayNumber)"
     }
@@ -126,11 +148,17 @@ private struct CardActionButton: View {
         if boatFactsInFlight {
             return "A BoatFacts hull report is going through on this card"
         }
-        if vm.isRunning {
+        if ppsrInFlight {
+            return "A PPSR check is going through on this card"
+        }
+        if vm.isBusyRunning {
             return "A run is in progress — start this card when the wave ends"
         }
         if mode == .way {
             return "Charges this card \(payWayAmount.label) on PayWay"
+        }
+        if mode == .boatFacts {
+            return "Buys a \(BoatFactsRunner.amountLabel) BoatFacts hull report"
         }
         return "Runs this card on its own"
     }

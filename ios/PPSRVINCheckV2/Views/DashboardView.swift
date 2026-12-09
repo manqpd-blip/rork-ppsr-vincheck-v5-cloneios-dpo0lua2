@@ -47,6 +47,8 @@ struct DashboardView: View {
     /// Files handed to the app from elsewhere, waiting to be read.
     @State private var waitingFiles: [SharedImportFile] = []
     @State private var fileToImport: SharedImportFile? = nil
+    /// Shared Imports wiped by the last lock — shown once so the wipe is not silent.
+    @State private var lockClearedImportCount: Int = 0
 
     @Environment(\.isWideLayout) private var isWideLayout
 
@@ -67,6 +69,10 @@ struct DashboardView: View {
                     showSafeStart: network.isSafeStartActive,
                     storageFault: vm.cardStorageFault
                 )
+
+                if lockClearedImportCount > 0 {
+                    lockClearedImportsBanner
+                }
 
                 // Sits above everything but the header: a file the user has already
                 // gone out of their way to send here is a stronger signal of intent
@@ -162,6 +168,10 @@ struct DashboardView: View {
             guard scenePhase == .active else { return }
             SharedImportInbox.purgeExpired()
             refreshWaitingFiles()
+            let cleared = SharedImportInbox.takeLockClearedCount()
+            if cleared > 0 {
+                withAnimation(.snappy) { lockClearedImportCount = cleared }
+            }
             vm.refreshVPNSuggestion()
         }
     }
@@ -170,6 +180,38 @@ struct DashboardView: View {
         withAnimation(.snappy) {
             waitingFiles = SharedImportInbox.pending()
         }
+    }
+
+    private var lockClearedImportsBanner: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "tray.full")
+                .font(.title3)
+                .foregroundStyle(ConsoleTheme.warning)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(
+                    lockClearedImportCount == 1
+                        ? "A shared import was cleared when the app locked"
+                        : "\(lockClearedImportCount) shared imports were cleared when the app locked"
+                )
+                .font(.subheadline.weight(.semibold))
+                Text("Shared files hold card numbers in App Group storage, so locking wipes them with the cover screen. Share the file again after unlocking.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button("Dismiss") {
+                withAnimation(.snappy) { lockClearedImportCount = 0 }
+            }
+            .font(.caption.weight(.semibold))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ConsoleTheme.warning.opacity(0.10), in: .rect(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(ConsoleTheme.warning.opacity(0.30), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Shared in from elsewhere

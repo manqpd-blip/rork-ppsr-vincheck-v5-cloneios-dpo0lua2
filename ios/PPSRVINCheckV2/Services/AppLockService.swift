@@ -45,8 +45,9 @@ enum AppLockService {
         // Screen-check last-run stores a full brand+PAN label in the App Group.
         ScreenCheckLastRunStore.clear()
         // Shared import files are plaintext card lists in the App Group — wipe
-        // them with the cover the same way card-book lines are wiped.
-        SharedImportInbox.clearAll()
+        // them with the cover the same way card-book lines are wiped. Count is
+        // remembered so unlock can say so instead of vanishing them silently.
+        SharedImportInbox.clearAllForLock()
         // Drop anything sitting on the system pasteboard while the cover is up.
         UIPasteboard.general.string = nil
 

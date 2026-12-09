@@ -28,7 +28,6 @@ nonisolated private struct SettingsSnapshot: Equatable, Sendable {
     let tokeniseModeEnabled: Bool
     let doubleCheckFailedWithTokenise: Bool
     let doubleCheckTiming: DoubleCheckTiming
-    let wayModeEnabled: Bool
     let wayAmount: Int
     let wayLiveViewEnabled: Bool
     let boatFactsCheckEnabled: Bool
@@ -89,7 +88,6 @@ struct ContentView: View {
             tokeniseModeEnabled: vm.tokeniseModeEnabled,
             doubleCheckFailedWithTokenise: vm.doubleCheckFailedWithTokenise,
             doubleCheckTiming: vm.doubleCheckTiming,
-            wayModeEnabled: vm.wayModeEnabled,
             wayAmount: vm.wayAmount.rawValue,
             wayLiveViewEnabled: vm.wayLiveViewEnabled,
             boatFactsCheckEnabled: vm.boatFactsCheckEnabled,

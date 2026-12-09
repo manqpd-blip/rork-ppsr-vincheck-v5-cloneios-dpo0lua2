@@ -162,8 +162,8 @@ enum TurnstileAutoSolver {
               // Best-effort: some embeds expose widgets via turnstile.
             }
           } catch (e) {}
-          // Mark answered for our own page reader.
-          return filled || document.querySelector('[name=\"cf-turnstile-response\"]') !== null;
+          // Only success when a token was actually written or a callback fired.
+          return filled;
         })()
         """
         let result = try? await webView.evaluateJavaScript(js)
