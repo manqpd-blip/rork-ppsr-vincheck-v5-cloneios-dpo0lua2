@@ -98,20 +98,50 @@ final class TokenisationRunner {
         }
 
         pacing.beginRun()
+        let total = cards.count
+        onLog?(
+            "Tokenise queue: \(total) card\(total == 1 ? "" : "s"), paced "
+                + "\(pacing.baseDelayMs)–\(pacing.maxDelayMs) ms between cards "
+                + "(+\(pacing.growthMs) ms each), rate-limit backoff "
+                + "\(pacing.rateLimitBackoffMs.map { "\($0 / 1000)s" }.joined(separator: " → "))",
+            .info
+        )
         for (index, card) in cards.enumerated() {
             while isPaused() && !isStopped() && !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(300))
             }
             if isStopped() || Task.isCancelled { break }
+            let position = index + 1
+            let shown = CardDigits.grouped(card.number)
             // The polite gap between cards, growing a little as the run goes
             // on: the payment service throttles bursts, so a run that walks
             // is a run that finishes.
             if index > 0 {
-                await settleSleep(pacing.nextInterCardDelayMs())
+                let waitMs = pacing.nextInterCardDelayMs()
+                onLog?(
+                    "Tokenise pace \(position)/\(total): waiting \(waitMs) ms before "
+                        + "\(card.brand.rawValue) \(shown) "
+                        + "(stored \(tally.stored), declined \(tally.declined), "
+                        + "failed \(tally.failed), unclear \(tally.undetermined))",
+                    .info
+                )
+                await settleSleep(waitMs)
+            } else {
+                onLog?(
+                    "Tokenise queue \(position)/\(total): \(card.brand.rawValue) \(shown)",
+                    .info
+                )
             }
+            if isStopped() || Task.isCancelled { break }
             await process(card, service: service, customerCode: customerCode)
             onCardFinished?(card)
-            if abortReason != nil { break }
+            if abortReason != nil {
+                onLog?(
+                    "Tokenise queue stopped after \(position)/\(total) — \(abortReason ?? "aborted")",
+                    .warning
+                )
+                break
+            }
         }
         return tally
     }
@@ -285,7 +315,7 @@ final class TokenisationRunner {
             tally.stored += 1
             log(
                 "\(card.brand.rawValue) \(shown) — tokenised, stored as \(accountCode)\(waited). "
-                    + "Its result is unchanged — only a PPSR check decides that.",
+                    + "Moved to Working / Passed.",
                 .success
             )
 

@@ -18,11 +18,23 @@ struct CardTestSwipeButton: View {
     var body: some View {
         Button(action: action) {
             Label(
-                vm.tokeniseModeActive ? "Tokenise" : title,
-                systemImage: vm.tokeniseModeActive ? "creditcard.fill" : "arrow.clockwise"
+                swipeTitle,
+                systemImage: swipeSymbol
             )
         }
         .tint(.teal)
+    }
+
+    private var swipeTitle: String {
+        if vm.tokeniseModeActive { return "Tokenise" }
+        if vm.boatFactsModeActive { return "BoatFacts" }
+        return title
+    }
+
+    private var swipeSymbol: String {
+        if vm.tokeniseModeActive { return "creditcard.fill" }
+        if vm.boatFactsModeActive { return "sailboat.fill" }
+        return "arrow.clockwise"
     }
 }
 

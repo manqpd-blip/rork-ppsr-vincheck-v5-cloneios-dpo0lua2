@@ -93,6 +93,10 @@ struct RunModeBar: View {
                 .controlSize(isCompact ? .mini : .regular)
             }
 
+            // PayWay amount lives next to every card list / mode bar so the
+            // charge is always visible before a PayWay button is pressed.
+            WayAmountControlRow(vm: vm, isCompact: isCompact)
+
             // The live payment page pops up as its own sheet the moment the
             // page is fully loaded, on any tab. When the user has hidden it,
             // this is how it comes back — from any screen the bar is on.

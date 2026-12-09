@@ -9,6 +9,13 @@ struct DashboardRunControl: View {
     var body: some View {
         runControl
 
+        // PayWay amount is always visible on the Start face — every PayWay
+        // button elsewhere reads this same figure.
+        if !vm.isRunning {
+            WayAmountControlRow(vm: vm, isCompact: true, prompt: "PayWay will charge")
+                .padding(.horizontal, 4)
+        }
+
         if let suggestion = vm.vpnSuggestionMessage, !vm.isRunning {
             vpnSuggestionCard(suggestion)
         }
@@ -150,7 +157,13 @@ struct DashboardRunControl: View {
         }
         if vm.boatFactsModeActive {
             let queued = vm.orderedQueue.count
-            return queued == 1 ? "One card · $15 hull report" : "\(queued) cards · $15 each, one at a time"
+            let lanes = max(1, min(vm.maxConcurrency, BoatFactsRunner.maxLanes))
+            if queued == 1 {
+                return "One card · $15 hull report · own session"
+            }
+            return lanes == 1
+                ? "\(queued) cards · $15 each · one session at a time"
+                : "\(queued) cards · $15 each · up to \(lanes) sessions at once"
         }
         return waveSummary
     }

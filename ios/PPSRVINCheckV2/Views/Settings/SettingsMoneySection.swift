@@ -96,6 +96,8 @@ struct SettingsMoneySection: View {
 
     private var tokenisationSection: some View {
         Section {
+            WayAmountControlRow(vm: vm, prompt: "PayWay charges")
+
             Toggle(isOn: $vm.doubleCheckFailedWithTokenise) {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.arrow.triangle.2.circlepath")
@@ -165,7 +167,7 @@ struct SettingsMoneySection: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("BoatFacts Instead of PPSR")
                             .font(.body)
-                        Text("Every card action buys the $15 hull report — one card, one report at a time")
+                        Text("Every card action buys the $15 hull report — each card gets its own page session and progress")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

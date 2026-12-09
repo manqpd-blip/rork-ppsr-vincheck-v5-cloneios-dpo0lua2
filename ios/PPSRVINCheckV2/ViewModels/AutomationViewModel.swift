@@ -863,6 +863,23 @@ final class AutomationViewModel {
         wayInFlightCardIDs.contains(card.id)
     }
 
+    /// The cards a BoatFacts run is working through right now — each with its
+    /// own page session, shown separately like PPSR's in-flight set.
+    private(set) var boatFactsInFlightCardIDs: Set<String> = []
+
+    /// Per-card BoatFacts phase lines for concurrent session progress.
+    private(set) var boatFactsCardPhases: [String: String] = [:]
+
+    /// True when this exact card's BoatFacts report is in flight.
+    func isBoatFactsCheckRunning(for card: TestCard) -> Bool {
+        boatFactsInFlightCardIDs.contains(card.id)
+    }
+
+    /// Progress line for one BoatFacts card, if any.
+    func boatFactsPhase(for card: TestCard) -> String {
+        boatFactsCardPhases[card.id] ?? ""
+    }
+
     /// What the PayWay page is doing right now, for the live view's header.
     /// Empty between cards and whenever nothing is running.
     private(set) var wayPhase: String = ""
@@ -4466,6 +4483,16 @@ final class AutomationViewModel {
             onFinished?()
             return
         }
+        // Collapse duplicate ids up front — the runner also dedupes, but the
+        // batch total / Live Activity must match the real charge count.
+        var seenIDs = Set<String>()
+        let uniqueCards = cardsToTest.filter { seenIDs.insert($0.id).inserted }
+        if uniqueCards.count != cardsToTest.count {
+            log(
+                "BoatFacts ignored \(cardsToTest.count - uniqueCards.count) duplicate card(s) — only one report per card",
+                level: .warning
+            )
+        }
         isPaused = false
         isStopping = false
         isCuttingOff = false
@@ -4476,17 +4503,19 @@ final class AutomationViewModel {
         boatFactsRunRecords = []
         boatFactsPhase = ""
         boatFactsTrace = []
+        boatFactsInFlightCardIDs = []
+        boatFactsCardPhases = [:]
         // The live watch lives and dies with the run it is watching.
         isBoatFactsLivePageReady = false
         present(.boatFactsLiveWatch)
-        boatFactsTestCheckCard = isProving ? cardsToTest.first : nil
-        batchTotal = cardsToTest.count
+        boatFactsTestCheckCard = isProving ? uniqueCards.first : nil
+        batchTotal = uniqueCards.count
         batchStartedAt = Date()
         backgroundActivity.setKeepScreenAwake(true)
         lastDoubleCheckTally = nil
         // Wave-owned runs track unfinished cards so Stop can rebuild the plan.
         if !isProving, activePlanFrame?.kind == .boatFacts {
-            unstartedWaveIDs = cardsToTest.map(\.id)
+            unstartedWaveIDs = uniqueCards.map(\.id)
             inFlightWaveIDs = []
             cutOffWaveIDs = []
         } else {
@@ -4496,12 +4525,23 @@ final class AutomationViewModel {
         }
         // The pill follows a hull-report run exactly as it follows a PayWay
         // one: started here, refreshed per card, landed with the final tally.
-        runActivity.start(total: cardsToTest.count, label: description.localizedCapitalized)
+        runActivity.start(total: uniqueCards.count, label: description.localizedCapitalized)
 
-        let boatFactsConcurrency = isProving ? 1 : max(1, min(maxConcurrency, BoatFactsRunner.maxLanes))
+        // Single-card / proving / verify starts always use one session — the
+        // "one BoatFacts triggered five more" bug was concurrency fan-out on
+        // a one-card ask. Batch waves keep the PPSR-style lane count.
+        let singleCardAsk = isProving || uniqueCards.count == 1
+            || description == "single card"
+            || description == "BoatFacts verify"
+            || description == "test check"
+        let boatFactsConcurrency = singleCardAsk
+            ? 1
+            : max(1, min(maxConcurrency, BoatFactsRunner.maxLanes))
         log(
-            "Starting BoatFacts: \(cardsToTest.count) report(s) at \(BoatFactsRunner.amountLabel) each"
-                + (boatFactsConcurrency > 1 ? ", up to \(boatFactsConcurrency) at a time" : ", one at a time"),
+            "Starting BoatFacts: \(uniqueCards.count) report(s) at \(BoatFactsRunner.amountLabel) each"
+                + (boatFactsConcurrency > 1
+                    ? ", up to \(boatFactsConcurrency) isolated sessions at once"
+                    : ", one isolated session"),
             level: .info
         )
         batchTask = Task { [weak self] in
@@ -4511,15 +4551,32 @@ final class AutomationViewModel {
             runner.formTimeout = self.testTimeout
             runner.stallPolicy = self.stallPolicy
             runner.screenshotCropRect = self.screenshotCropRect
-            // The same concurrency dial the PPSR pool reads — the runner
-            // clamps it the same way, and a proving run stays at one.
-            runner.maxConcurrency = self.maxConcurrency
+            // Single-card asks pin concurrency to 1; batch waves share the
+            // PPSR dial so each card still gets its own page session.
+            runner.maxConcurrency = boatFactsConcurrency
             runner.onCardInFlightChanged = { [weak self] inFlight in
                 guard let self else { return }
                 if inFlight {
                     self.activeTestCount += 1
                 } else {
                     self.activeTestCount = max(0, self.activeTestCount - 1)
+                }
+            }
+            runner.onCardFlight = { [weak self] card, inFlight in
+                guard let self else { return }
+                if inFlight {
+                    self.boatFactsInFlightCardIDs.insert(card.id)
+                } else {
+                    self.boatFactsInFlightCardIDs.remove(card.id)
+                    self.boatFactsCardPhases.removeValue(forKey: card.id)
+                }
+            }
+            runner.onCardPhase = { [weak self] card, phase in
+                guard let self else { return }
+                if phase.isEmpty {
+                    self.boatFactsCardPhases.removeValue(forKey: card.id)
+                } else {
+                    self.boatFactsCardPhases[card.id] = phase
                 }
             }
             runner.onLog = { [weak self] message, level in
@@ -4565,7 +4622,7 @@ final class AutomationViewModel {
                 self?.applyBoatFactsRecord(record)
             }
             let tally = await runner.run(
-                cards: cardsToTest,
+                cards: uniqueCards,
                 isPaused: { self.isPaused },
                 isStopped: { self.isStopping }
             )
@@ -4599,6 +4656,8 @@ final class AutomationViewModel {
         isCuttingOff = false
         isBoatFactsRun = false
         boatFactsPhase = ""
+        boatFactsInFlightCardIDs = []
+        boatFactsCardPhases = [:]
         // The live watch lives and dies with the run it is watching.
         isBoatFactsLivePageReady = false
         batchTask = nil
@@ -5335,7 +5394,7 @@ final class AutomationViewModel {
                 card.applyTokenisation(updated)
                 log(
                     "\(updated.brand) \(updated.number) — status check stored it as \(accountCode). "
-                        + "Its result is unchanged — only a PPSR check decides that.",
+                        + "Moved to Working / Passed.",
                     level: .success
                 )
             }

@@ -497,7 +497,7 @@ final class PayWayRunner {
             let receipt = receiptLine.map { " — \($0)" } ?? ""
             say(
                 "\(card.brand.rawValue) \(shown) — paid \(amount.label) (ref \(reference))\(receipt). "
-                    + "Its result is unchanged — only a PPSR check decides that.",
+                    + "Moved to Working / Passed.",
                 .success
             )
 

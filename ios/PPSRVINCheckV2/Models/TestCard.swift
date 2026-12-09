@@ -728,13 +728,12 @@ final class TestCard: Identifiable {
         }
     }
 
-    /// Records a payment against this card without touching its result.
+    /// Records a payment against this card.
     ///
-    /// The single place a $Pay outcome is fastened to a card. There is no
-    /// branch on the outcome here, and that is the point: paid, declined,
-    /// unclear and nothing-sent all land the same way, as a badge — and the
-    /// badge joins the card's payment history, so a card that pays twice is
-    /// counted twice.
+    /// A paid charge is bank acceptance — it moves the card to Working /
+    /// Passed the same way a PPSR pass or BoatFacts paid report does.
+    /// Declines / unclear / nothing-sent stay badge-only. Verify settle still
+    /// goes through `settleVerification` when `needsPayWayVerify` is set.
     func applyPayment(_ record: WayPaymentRecord) {
         let badge = CardPaymentBadge(
             outcome: record.outcome,
@@ -744,6 +743,18 @@ final class TestCard: Identifiable {
         )
         paymentHistory.insert(badge, at: 0)
         paymentBadge = badge
+        guard record.outcome == .paid, !record.isProvingPayment else { return }
+        // Verify membership is settled by `settleVerification` so BIN marks
+        // and copy stay on that path; ordinary paid charges promote here.
+        if needsPayWayVerify { return }
+        status = .working
+        retestMark = nil
+        failSettlement = nil
+        rememberForever(
+            .passed,
+            source: .tokenisation,
+            note: "PayWay paid \(record.amount)"
+        )
     }
 
     /// Records a BoatFacts attempt against this card — and, unlike a PayWay
@@ -886,13 +897,24 @@ final class TestCard: Identifiable {
     /// The single place a tokenisation result is fastened to a card, so no path —
     /// a run, the one-press chain, or a later status check — can attach one
     /// without it also being remembered for good.
-    /// Records a tokenisation outcome on the card, and nothing else.
+    /// Records a tokenisation outcome on the card.
     ///
-    /// It used to write into the permanent history as well, which is how a bank
-    /// decline came to keep a number out of future imports. The history is PPSR
-    /// only now: this is a badge, and a badge is all it is.
+    /// A successful store is a bank acceptance — the same class of evidence a
+    /// PPSR pass or BoatFacts paid report is — so the card moves to Working /
+    /// Passed. Declines and unclear endings stay badge-only so a soft refuse
+    /// cannot write the card off.
     func applyTokenisation(_ record: TokenisationRecord) {
         tokenisation = record
+        guard record.outcome == .tokenised else { return }
+        status = .working
+        retestMark = nil
+        needsPayWayVerify = false
+        failSettlement = nil
+        rememberForever(
+            .passed,
+            source: .tokenisation,
+            note: record.accountCode.map { "Stored as \($0)" } ?? "Tokenised"
+        )
     }
 
     /// Writes a paid-register verdict into the ledger that outlives this card.

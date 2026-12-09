@@ -43,8 +43,14 @@ final class BoatFactsRunner {
     /// Called with `true` when an attempt enters flight and `false` when it ends,
     /// keeping `activeTestCount` and pause/stop UI accurate.
     var onCardInFlightChanged: ((Bool) -> Void)?
+    /// Per-card in-flight bookkeeping so the UI can show each BoatFacts
+    /// session separately (PPSR-style), and refuse a second tap on a card
+    /// already mid-report.
+    var onCardFlight: ((TestCard, Bool) -> Void)?
     /// Told what the page is doing right now, for the live view.
     var onPhase: ((String) -> Void)?
+    /// Per-card phase line so concurrent sessions keep their own progress.
+    var onCardPhase: ((TestCard, String) -> Void)?
     /// Called once the report form is fully drawn in front of the run — the
     /// moment the headful live watch is allowed to pop up, mirroring the
     /// PayWay runner's own callback.
@@ -298,13 +304,36 @@ final class BoatFactsRunner {
         tally = Tally()
         abortReason = nil
         nextCardIndex = 0
-        batchCardCount = cards.count
-        guard !cards.isEmpty else { return tally }
+        // Tear down any orphaned sessions from a previous aborted run so a
+        // fresh start never inherits stray WebViews that look like "extra"
+        // BoatFacts charges.
+        for session in activeSessions {
+            session.tearDown()
+        }
+        activeSessions.removeAll()
 
-        let laneCount = effectiveConcurrency
-        if laneCount > 1 {
+        // Deduplicate by card id — a duplicated list was one way a single-card
+        // start could silently charge the same card (or neighbours) many times.
+        var seenIDs = Set<String>()
+        let uniqueCards = cards.filter { seenIDs.insert($0.id).inserted }
+        if uniqueCards.count != cards.count {
             onLog?(
-                "BoatFacts running up to \(laneCount) reports at once — one page lane per report",
+                "BoatFacts dropped \(cards.count - uniqueCards.count) duplicate card id(s) from the run list",
+                .warning
+            )
+        }
+        batchCardCount = uniqueCards.count
+        guard !uniqueCards.isEmpty else { return tally }
+
+        let laneCount = min(effectiveConcurrency, uniqueCards.count)
+        onLog?(
+            "BoatFacts starting \(uniqueCards.count) report\(uniqueCards.count == 1 ? "" : "s") "
+                + "— up to \(laneCount) isolated page session\(laneCount == 1 ? "" : "s") at once",
+            .info
+        )
+        for (index, card) in uniqueCards.enumerated() {
+            onLog?(
+                "BoatFacts queue \(index + 1)/\(uniqueCards.count): \(card.brand.rawValue) \(CardDigits.grouped(card.number))",
                 .info
             )
         }
@@ -315,7 +344,7 @@ final class BoatFactsRunner {
             while true {
                 if isStopped() || Task.isCancelled || abortReason != nil { break }
 
-                if nextCardIndex >= cards.count {
+                if nextCardIndex >= uniqueCards.count {
                     // Nothing left to start. Whatever is still in flight is a
                     // payment already pressed — drain the group one task at a
                     // time and let every one of them land its record.
@@ -360,10 +389,12 @@ final class BoatFactsRunner {
                     continue
                 }
 
-                let card = cards[nextCardIndex]
+                let card = uniqueCards[nextCardIndex]
                 nextCardIndex += 1
                 running += 1
-                onPhase?("Starting report \(nextCardIndex) of \(cards.count)")
+                let label = "\(card.brand.rawValue) \(CardDigits.grouped(card.number))"
+                onPhase?("Starting \(label) (\(nextCardIndex)/\(uniqueCards.count))")
+                onCardPhase?(card, "Starting report \(nextCardIndex)/\(uniqueCards.count)")
                 group.addTask { @MainActor [weak self] in
                     guard let self else { return }
                     await self.process(card)
@@ -397,10 +428,13 @@ final class BoatFactsRunner {
     /// is ever charged here.
     private func process(_ card: TestCard) async {
         onCardInFlightChanged?(true)
+        onCardFlight?(card, true)
         let endBusy = card.beginBusy()
         defer {
             endBusy()
             onCardInFlightChanged?(false)
+            onCardFlight?(card, false)
+            onCardPhase?(card, "")
         }
 
         let shown = CardDigits.grouped(card.number)
@@ -413,6 +447,11 @@ final class BoatFactsRunner {
         }
         let trace: (WayTraceLine.Level, String) -> Void = { [weak self] (level: WayTraceLine.Level, text: String) in
             self?.onTrace?(WayTraceLine(atMs: attemptClock.elapsedMs, level: level, text: text))
+        }
+        /// Global header + this card's own progress line (PPSR-style).
+        let phase: (String) -> Void = { [weak self] text in
+            self?.onPhase?(text)
+            self?.onCardPhase?(card, text)
         }
 
         // The hull identifier: a fresh, valid AU HIN per attempt, generated
@@ -430,7 +469,7 @@ final class BoatFactsRunner {
             return
         }
 
-        onPhase?("Opening BoatFacts for \(hin)")
+        phase("Opening BoatFacts for \(hin)")
         trace(.phase, "Opening BoatFacts for \(hin) — \(url.absoluteString)")
         log(
             "BoatFacts \(Self.amountLabel) on \(card.brand.rawValue) \(shown) — hull \(hin), reference \(reference)",
@@ -611,7 +650,7 @@ final class BoatFactsRunner {
 
         // MARK: Form readiness
 
-        onPhase?("Waiting for the report form")
+        phase("Waiting for the report form")
         let formDeadline = Deadline(seconds: min(effectiveFormBudget, deadline.remainingSeconds))
         let readiness = await session.waitForFormReady(deadline: formDeadline)
         if let blocked = readiness.blockingCategory {
@@ -664,7 +703,7 @@ final class BoatFactsRunner {
 
         // MARK: Verified fills (with bounded retry, matching PPSR)
 
-        onPhase?("Filling the report form")
+        phase("Filling the report form")
         let email = Self.sanitizedEmail(makeEmail())
 
         // MARK: The page's own extra fields first (with bounded retry)
@@ -879,7 +918,7 @@ final class BoatFactsRunner {
 
         // MARK: One armed press
 
-        onPhase?("Pressing the BoatFacts button")
+        phase("Pressing the BoatFacts button")
         let preSubmitSignature = await session.pageActivity()
         session.armPressObservation()
         var press = await session.pressSubmitButton()
@@ -911,7 +950,7 @@ final class BoatFactsRunner {
 
         // MARK: Settle (shared PageActivity + StallWatch + SubmitGate + confirmedSendGrace)
 
-        onPhase?("Waiting for BoatFacts to answer")
+        phase("Waiting for BoatFacts to answer")
         var settleDeadline = Deadline(seconds: max(Self.settleBudget, effectiveFormBudget))
         let settleClock = Stopwatch()
         var watch = StallWatch(policy: stallPolicy, allowsSendToBack: false)
