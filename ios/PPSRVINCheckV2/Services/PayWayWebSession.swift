@@ -493,6 +493,14 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
                 note("PayWay refused the direct route over its robot check, but none is drawn on the review page — handing over anyway rather than pressing Confirm blind")
             }
             let reason: WayHandoffReason = mustAskBeforeConfirming ? .mayAlreadyHavePaid : .securityCheck
+            // CapSolver Turnstile auto-solve first when a robot check is on the
+            // page (or expected). Person handoff remains the fallback for
+            // unclear-payment cases and when CapSolver is unset / fails.
+            if reason == .securityCheck {
+                if let auto = await tryCapSolverThenConfirm(charge: charge) {
+                    return auto
+                }
+            }
             return await handoffThenConfirm(reason: reason, charge: charge)
         }
 
@@ -505,11 +513,17 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
         // A check that drew late — while the page was being read back — is
         // still a check, and a person is still the only answer to it.
         if latestRead?.robotCheck?.isVisible == true {
-            note("A robot check has been drawn on the review page — handing the page over")
+            note("A robot check has been drawn on the review page — trying CapSolver, then handoff if needed")
+            if let auto = await tryCapSolverThenConfirm(charge: charge) {
+                return auto
+            }
             return await handoffThenConfirm(reason: .securityCheck, charge: charge)
         }
         if let complaint = check.complaint, Self.mentionsRobotCheck(complaint) {
-            note("The review page is asking for its robot check in words (\(complaint)) — handing the page over")
+            note("The review page is asking for its robot check in words (\(complaint)) — trying CapSolver, then handoff if needed")
+            if let auto = await tryCapSolverThenConfirm(charge: charge) {
+                return auto
+            }
             return await handoffThenConfirm(reason: .securityCheck, charge: charge)
         }
         if let stop = check.stopReason {
@@ -576,6 +590,44 @@ final class PayWayWebSession: NSObject, WKNavigationDelegate {
     nonisolated private static func mentionsRobotCheck(_ text: String) -> Bool {
         let lowered = text.lowercased()
         return PayWayPageWords.robotCheck.contains { lowered.contains($0) }
+    }
+
+    /// CapSolver Turnstile solve + Confirm, or `nil` when the caller should
+    /// fall back to person handoff.
+    private func tryCapSolverThenConfirm(charge: PayWayCharge) async -> PayWayPaymentOutcome? {
+        guard let webView else { return nil }
+        phase("Solving robot check via CapSolver")
+        switch await TurnstileAutoSolver.solveAndInject(in: webView) {
+        case .unavailable(let reason):
+            note("CapSolver skipped — \(reason)")
+            return nil
+        case .failed(let reason):
+            note("CapSolver failed — \(reason). Handing the page over.")
+            return nil
+        case .solved:
+            note("CapSolver answered Turnstile — confirming payment without handoff")
+        }
+
+        // Same post-answer path as a successful person handoff: re-validate
+        // review (allowing robot-check wording), press Confirm, wait for bank.
+        let reviewBaseline = await bodyText() ?? ""
+        await capture(Self.reviewCaption)
+        let check = await checkReviewPage(charge, ignoringRobotComplaints: true)
+        for line in check.notes { note(line) }
+        if let stop = check.stopReason {
+            await capture(Self.mismatchCaption)
+            return .failed(reason: stop)
+        }
+        let refusalBaseline = await bodyText() ?? reviewBaseline
+        phase("Confirming payment")
+        try? await Task.sleep(for: .milliseconds(400))
+        guard await pressButton(inForm: Self.confirmForm, labelled: "confirm") else {
+            return .failed(reason: "The Confirm Payment button could not be found after CapSolver, so nothing was sent.")
+        }
+        phase("Waiting for the bank")
+        let outcome = await readVerdict(baseline: reviewBaseline, refusalBaseline: refusalBaseline)
+        await captureResult(for: outcome)
+        return outcome
     }
 
     /// Hands the live page to a person, then watches for the result on that same page.

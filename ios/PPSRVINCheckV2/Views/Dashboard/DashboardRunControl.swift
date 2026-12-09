@@ -9,6 +9,10 @@ struct DashboardRunControl: View {
     var body: some View {
         runControl
 
+        if let suggestion = vm.vpnSuggestionMessage, !vm.isRunning {
+            vpnSuggestionCard(suggestion)
+        }
+
         if vm.hasParkedWork && !vm.isRunning {
             checkpointCard
         }
@@ -18,6 +22,37 @@ struct DashboardRunControl: View {
         }
 
         importRow
+    }
+
+    private func vpnSuggestionCard(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Australian VPN", systemImage: "network")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ConsoleTheme.routeFallback)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button {
+                    NetworkController.shared.openMullvadApp()
+                } label: {
+                    Text("Open Mullvad")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ConsoleTheme.routePreferred)
+                Button("Dismiss") {
+                    vm.vpnSuggestionMessage = nil
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(ConsoleTheme.routeFallback.opacity(0.12), in: .rect(cornerRadius: 14, style: .continuous))
+        .onAppear { vm.refreshVPNSuggestion() }
     }
 
     @ViewBuilder

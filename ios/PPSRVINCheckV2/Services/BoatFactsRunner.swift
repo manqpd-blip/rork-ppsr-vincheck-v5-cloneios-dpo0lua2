@@ -1315,6 +1315,29 @@ final class BoatFactsRunner {
         log: (String, LogEntry.Level) -> Void
     ) async -> Bool {
         guard let webView = session.liveWebView else { return false }
+
+        // CapSolver first — BoatFacts often draws the same Turnstile family.
+        // Headless runs especially need this; person handoff would otherwise
+        // be the only way a quiet run can continue past a robot check.
+        switch await TurnstileAutoSolver.solveAndInject(in: webView) {
+        case .solved:
+            log(
+                "\(card.brand.rawValue) \(shown) — CapSolver answered BoatFacts Turnstile; continuing.",
+                .success
+            )
+            return true
+        case .unavailable(let reason):
+            log(
+                "\(card.brand.rawValue) \(shown) — CapSolver skipped (\(reason)); handing the page over.",
+                .info
+            )
+        case .failed(let reason):
+            log(
+                "\(card.brand.rawValue) \(shown) — CapSolver failed (\(reason)); handing the page over.",
+                .warning
+            )
+        }
+
         log(
             "\(card.brand.rawValue) \(shown) — BoatFacts is asking for a robot check. Handing the page to you.",
             .warning

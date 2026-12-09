@@ -162,6 +162,7 @@ struct DashboardView: View {
             guard scenePhase == .active else { return }
             SharedImportInbox.purgeExpired()
             refreshWaitingFiles()
+            vm.refreshVPNSuggestion()
         }
     }
 

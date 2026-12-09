@@ -9,9 +9,89 @@ struct SettingsMoneySection: View {
     @State private var payUsername: String = PayAdvantageStore.username
     @State private var payPassword: String = PayAdvantageStore.password
     @State private var isCheckingUnclearMoney: Bool = false
+    @State private var capSolverKeyValue: String = CapSolverKeyStore.display()
+    @State private var capSolverKeyDraft: String = ""
+    @State private var showCapSolverKeyEditor: Bool = false
 
     var body: some View {
         tokenisationSection
+        capSolverSection
+    }
+
+    private var capSolverSection: some View {
+        Section {
+            Button {
+                capSolverKeyDraft = ""
+                showCapSolverKeyEditor = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.shield")
+                        .foregroundStyle(.teal)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(capSolverKeyValue.isEmpty ? "Add CapSolver API Key" : "CapSolver API Key")
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                        Text(capSolverKeyValue.isEmpty
+                             ? "Auto-solves PayWay / BoatFacts Turnstile so runs don’t stop for a person"
+                             : "Saved — Turnstile is solved automatically when CapSolver answers")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    if !capSolverKeyValue.isEmpty {
+                        Image(systemName: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
+            }
+            if !capSolverKeyValue.isEmpty {
+                Button(role: .destructive) {
+                    CapSolverKeyStore.clear()
+                    capSolverKeyValue = ""
+                    vm.log("Removed CapSolver API key — robot checks fall back to person handoff", level: .info)
+                } label: {
+                    Label("Remove CapSolver key", systemImage: "key.slash")
+                }
+            }
+        } header: {
+            Text("Turnstile Auto-Solve")
+        } footer: {
+            Text("Uses CapSolver’s AntiTurnstileTaskProxyLess API (best GitHub/production option for always-on Cloudflare Turnstile). Key stays in the device Keychain. Without a key, PayWay and BoatFacts still hand the live page to you.")
+        }
+        .sheet(isPresented: $showCapSolverKeyEditor) {
+            NavigationStack {
+                List {
+                    Section {
+                        SecureField("Paste CapSolver API key", text: $capSolverKeyDraft)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .font(.system(.body, design: .monospaced))
+                    } footer: {
+                        Text("Create a key at capsolver.com. Tokens are requested only when a Turnstile widget is on the payment page.")
+                    }
+                }
+                .navigationTitle("CapSolver")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showCapSolverKeyEditor = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            if CapSolverKeyStore.save(capSolverKeyDraft) {
+                                capSolverKeyValue = CapSolverKeyStore.display()
+                                vm.log("Saved CapSolver API key — Turnstile auto-solve is on", level: .success)
+                            } else {
+                                vm.log("CapSolver key could not be saved to the keychain", level: .error)
+                            }
+                            showCapSolverKeyEditor = false
+                        }
+                        .fontWeight(.semibold)
+                        .disabled(capSolverKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+        }
     }
 
     private var tokenisationSection: some View {
@@ -113,8 +193,8 @@ struct SettingsMoneySection: View {
                         Text("Run BoatFacts Headless")
                             .font(.body)
                         Text(vm.boatFactsHeadless
-                             ? "The page is driven invisibly — no live watch, no session snapshots"
-                             : "Runs show the page: live watch, live sheet and session snapshots all on")
+                             ? "Page driven quietly — proof screenshots + Live Activity still record every report; live watch sheet stays hidden"
+                             : "Runs show the page: live watch sheet and session panes on (proof photos always kept)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

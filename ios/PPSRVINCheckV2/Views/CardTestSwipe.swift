@@ -52,7 +52,7 @@ struct ExitCountryWarning: ViewModifier {
 
     func body(content: Content) -> some View {
         content.alert(
-            "Is your VPN on?",
+            "Use an Australian VPN",
             isPresented: Binding(
                 get: { vm.exitCountryPrompt != nil },
                 set: { presented in
@@ -61,6 +61,9 @@ struct ExitCountryWarning: ViewModifier {
             ),
             presenting: vm.exitCountryPrompt
         ) { prompt in
+            Button("Open Mullvad") {
+                NetworkController.shared.openMullvadApp()
+            }
             Button("Continue Anyway") { vm.acceptExitCountry(prompt) }
             Button("Check Again") { vm.recheckExitCountry(from: prompt) }
             // Only where there is something to back out of. The warning shown on

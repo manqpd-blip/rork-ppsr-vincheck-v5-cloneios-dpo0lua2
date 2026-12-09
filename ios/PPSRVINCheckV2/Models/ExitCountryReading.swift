@@ -64,9 +64,9 @@ nonisolated struct ExitCountryReading: Sendable, Equatable {
         case .australia:
             return "PPSR reports FAIL with non Australian IPs."
         case .elsewhere:
-            return "PPSR reports FAIL with non Australian IPs.\n\nThis connection is leaving from \(locationLine)."
+            return "PPSR reports FAIL with non Australian IPs.\n\nThis connection is leaving from \(locationLine).\n\nUse an Australian VPN (Mullvad → Australia) before burning more reports."
         case .unknown:
-            return "PPSR reports FAIL with non Australian IPs.\n\nThe app could not work out where this connection is leaving from, so it cannot promise the address is Australian."
+            return "PPSR reports FAIL with non Australian IPs.\n\nThe app could not work out where this connection is leaving from, so it cannot promise the address is Australian.\n\nUse an Australian VPN (Mullvad → Australia) unless you already know the exit is AU."
         }
     }
 

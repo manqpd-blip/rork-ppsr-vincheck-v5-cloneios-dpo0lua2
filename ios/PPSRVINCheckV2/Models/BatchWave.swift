@@ -56,6 +56,16 @@ nonisolated enum BatchHalt: String, Sendable, Equatable {
 /// the same wave number before the later waves follow. That is what makes
 /// "Stopped at 34 of 100, wave 1 of 9" resume as the rest of wave 1 rather than
 /// as a wave 2 that happens to start with 66 leftover cards.
+/// Which system a parked wave plan belongs to.
+///
+/// PPSR, Tokenise and BoatFacts all share the same wave cap / Continue
+/// machinery. PayWay stays single-card on demand and is not parked here.
+nonisolated enum BatchWaveKind: String, Sendable, Equatable {
+    case ppsr
+    case tokenise
+    case boatFacts
+}
+
 nonisolated struct BatchWavePlan: Sendable, Equatable {
     /// Cards still to run, in the order the run will take them.
     var remaining: [String]
@@ -77,6 +87,8 @@ nonisolated struct BatchWavePlan: Sendable, Equatable {
     var waveTotal: Int = 0
     /// Why the run stopped, or `nil` at a clean checkpoint.
     var halt: BatchHalt? = nil
+    /// Which runner Continue must call. Defaults to PPSR for older parked plans.
+    var kind: BatchWaveKind = .ppsr
 
     var isEmpty: Bool { remaining.isEmpty }
 
@@ -143,6 +155,7 @@ nonisolated enum BatchWaveStore {
         static let waveCompleted = "waveCompleted"
         static let waveTotal = "waveTotal"
         static let halt = "halt"
+        static let kind = "kind"
     }
 
     static func save(_ plan: BatchWavePlan) {
@@ -159,6 +172,7 @@ nonisolated enum BatchWaveStore {
             Field.waveRemainder: plan.waveRemainder,
             Field.waveCompleted: plan.waveCompleted,
             Field.waveTotal: plan.waveTotal,
+            Field.kind: plan.kind.rawValue,
         ]
         if let halt = plan.halt {
             payload[Field.halt] = halt.rawValue
@@ -181,7 +195,8 @@ nonisolated enum BatchWaveStore {
             waveRemainder: dict[Field.waveRemainder] as? Int ?? 0,
             waveCompleted: dict[Field.waveCompleted] as? Int ?? 0,
             waveTotal: dict[Field.waveTotal] as? Int ?? 0,
-            halt: (dict[Field.halt] as? String).flatMap(BatchHalt.init(rawValue:))
+            halt: (dict[Field.halt] as? String).flatMap(BatchHalt.init(rawValue:)),
+            kind: (dict[Field.kind] as? String).flatMap(BatchWaveKind.init(rawValue:)) ?? .ppsr
         )
     }
 

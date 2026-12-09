@@ -656,9 +656,12 @@ final class AutomationViewModel {
 
     // MARK: BoatFacts visibility
 
-    /// Whether a BoatFacts run drives the page invisibly — no inline watch,
-    /// no live sheet, no session snapshots. Off by default: a run shows
-    /// itself out of the box, and going quiet is a deliberate choice.
+    /// Whether a BoatFacts run hides the live watch sheet / inline panes.
+    ///
+    /// Off by default: a run shows itself. Headless still completes fully and
+    /// still writes proof screenshots + Run Live Activity — only the live
+    /// page UI is suppressed. Robot checks still surface via CapSolver or
+    /// person handoff.
     var boatFactsHeadless: Bool = false {
         didSet {
             guard boatFactsHeadless != oldValue else { return }
@@ -2309,7 +2312,8 @@ final class AutomationViewModel {
             waveRemainder: head.count,
             waveCompleted: batchTally.total,
             waveTotal: batchTotal,
-            halt: halt
+            halt: halt,
+            kind: frame?.kind ?? wavePlan?.kind ?? .ppsr
         )
     }
 
@@ -2433,17 +2437,36 @@ final class AutomationViewModel {
         updated.waveCompleted = 0
         updated.waveTotal = 0
         updated.halt = nil
+        updated.kind = plan.kind
         wavePlan = updated.isEmpty ? nil : updated
         activePlanFrame = updated
         BatchWaveStore.save(updated)
 
-        startRun(
-            on: now,
-            description: plan.label,
-            wave: plan.nextWaveNumber,
-            of: plan.waveCount,
-            resumedFrom: resumedFrom
-        )
+        let waveLabel = plan.label
+        let waveNumber = plan.nextWaveNumber
+        let waveCount = plan.waveCount
+        switch plan.kind {
+        case .ppsr:
+            startRun(
+                on: now,
+                description: waveLabel,
+                wave: waveNumber,
+                of: waveCount,
+                resumedFrom: resumedFrom
+            )
+        case .tokenise:
+            log(
+                "Tokenise wave \(waveNumber) of \(waveCount): \(now.count) card(s)",
+                level: .info
+            )
+            startTokenisationRun(on: now, description: waveLabel)
+        case .boatFacts:
+            log(
+                "BoatFacts wave \(waveNumber) of \(waveCount): \(now.count) card(s)",
+                level: .info
+            )
+            startBoatFactsRun(on: now, description: waveLabel)
+        }
     }
 
     var testingCards: [TestCard] {
@@ -3743,22 +3766,27 @@ final class AutomationViewModel {
             return
         }
 
-        // Tokenisation mode replaces the run rather than running beside it,
-        // and is deliberately exempt from the exit-country warning.
+        // Tokenise and BoatFacts share PPSR's wave cap / Continue parking so
+        // "Tokenise the first N" / "BoatFacts first N" actually mean a capped
+        // wave rather than the whole queue in one unbroken run.
         if tokeniseModeActive {
-            startTokenisationRun(on: cardsToTest, description: description)
+            // Validate before parking a wave — otherwise a bad customer code
+            // would trim the plan and never start the cards that were claimed.
+            if let complaint = PayAdvantageStore.customerCodeComplaint(payCustomerCode) {
+                log("Tokenisation not started — \(complaint)", level: .error)
+                tokenisationBlockedReason = complaint
+                return
+            }
+            beginCappedModeBatch(on: cardsToTest, description: description, kind: .tokenise)
             return
         }
 
-        // The hull report replaces the run the same way: real money, one card
-        // at a time, and no exit-country ask — an Australian register does not
-        // care where the phone is.
         if boatFactsModeActive {
             if BINCompatibilityStore.shared.hasIncompatibleBINs(in: cardsToTest, for: .boatFacts) {
                 ppsrBanPrompt = PPSRBanPrompt(cards: cardsToTest, description: description, target: .boatFacts)
                 return
             }
-            startBoatFactsRun(on: cardsToTest, description: description)
+            beginCappedModeBatch(on: cardsToTest, description: description, kind: .boatFacts)
             return
         }
 
@@ -3792,7 +3820,7 @@ final class AutomationViewModel {
         case .ppsr:
             beginPPSRBatch(on: prompt.cards, description: prompt.description)
         case .boatFacts:
-            startBoatFactsRun(on: prompt.cards, description: prompt.description)
+            beginCappedModeBatch(on: prompt.cards, description: prompt.description, kind: .boatFacts)
         }
     }
 
@@ -3810,7 +3838,7 @@ final class AutomationViewModel {
         case .ppsr:
             beginPPSRBatch(on: compatible, description: prompt.description)
         case .boatFacts:
-            startBoatFactsRun(on: compatible, description: prompt.description)
+            beginCappedModeBatch(on: compatible, description: prompt.description, kind: .boatFacts)
         }
     }
 
@@ -3880,6 +3908,15 @@ final class AutomationViewModel {
     /// and then release. Every later wave comes back through `runWave` rather
     /// than here, which is what stops a long run stopping to ask again halfway.
     private func beginBatch(on cardsToTest: [TestCard], description: String) {
+        beginCappedModeBatch(on: cardsToTest, description: description, kind: .ppsr)
+    }
+
+    /// Parks a multi-wave plan for any batchable mode and starts the first wave.
+    private func beginCappedModeBatch(
+        on cardsToTest: [TestCard],
+        description: String,
+        kind: BatchWaveKind
+    ) {
         // A fresh run replaces anything parked. Merging the two would produce a run
         // the user never asked for, made of cards from two different decisions.
         if let parked = wavePlan, !parked.isEmpty {
@@ -3890,7 +3927,8 @@ final class AutomationViewModel {
             wavesDone: 0,
             originalTotal: cardsToTest.count,
             label: description,
-            cap: batchCap.rawValue
+            cap: batchCap.rawValue,
+            kind: kind
         )
         runWave(from: plan)
     }
@@ -4006,6 +4044,8 @@ final class AutomationViewModel {
             abortReason: abortReason
         )
 
+        advanceParkedWaveAfterModeRun(stoppedEarly: stoppedEarly, kind: .tokenise)
+
         isRunning = false
         runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
         isPaused = false
@@ -4029,6 +4069,42 @@ final class AutomationViewModel {
             unsettled: tally.failed + tally.undetermined
         )
         persistCards()
+    }
+
+    /// Parks or clears the shared wave plan after a Tokenise/BoatFacts wave.
+    ///
+    /// Mirrors PPSR `finishBatch` checkpoint behaviour so Continue Next Wave
+    /// works for every batchable mode.
+    private func advanceParkedWaveAfterModeRun(stoppedEarly: Bool, kind: BatchWaveKind) {
+        if stoppedEarly {
+            if var plan = wavePlan, plan.kind == kind, !plan.isEmpty {
+                plan.halt = .stopped
+                wavePlan = plan
+                BatchWaveStore.save(plan)
+                log(
+                    "\(kind == .tokenise ? "Tokenise" : "BoatFacts") stopped — \(plan.remaining.count) card(s) saved to continue",
+                    level: .warning
+                )
+            }
+            return
+        }
+        if var plan = wavePlan, plan.kind == kind, !plan.isEmpty {
+            plan.wavesDone += 1
+            plan.waveRemainder = 0
+            plan.waveCompleted = 0
+            plan.waveTotal = 0
+            plan.halt = nil
+            wavePlan = plan
+            BatchWaveStore.save(plan)
+            log(
+                "\(kind == .tokenise ? "Tokenise" : "BoatFacts") wave \(plan.wavesDone) finished — \(plan.remaining.count) card(s) parked for Continue",
+                level: .info
+            )
+        } else {
+            wavePlan = nil
+            BatchWaveStore.clear()
+        }
+        activePlanFrame = nil
     }
 
     // MARK: - $Way runs
@@ -4442,6 +4518,10 @@ final class AutomationViewModel {
         boatFactsTally = tally
         let abortReason = boatFactsRunner.abortReason
         let stoppedEarly = isStopping || Task.isCancelled || abortReason != nil
+
+        if !isProving {
+            advanceParkedWaveAfterModeRun(stoppedEarly: stoppedEarly, kind: .boatFacts)
+        }
 
         isRunning = false
         runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
@@ -5634,6 +5714,7 @@ final class AutomationViewModel {
         )
         lastBatchResult = finished
         recordInHistory(finished)
+        recordExitIPFailureIfNeeded(tally: tally)
 
         isRunning = false
         runCoordinator.noteStopped(reason: stoppedEarly ? "stopped early" : nil)
@@ -5982,6 +6063,52 @@ final class AutomationViewModel {
     }
 
     // MARK: - Where this connection leaves from
+
+    /// Records wave failures against the current exit IP for ban heuristics.
+    private func recordExitIPFailureIfNeeded(tally: BatchTally) {
+        let attempts = tally.working + tally.dead
+        guard attempts > 0 else { return }
+        let reading = ExitCountryGuard.shared.freshReading
+        let ip = reading?.ip ?? ""
+        guard !ip.isEmpty else { return }
+        ExitIPFailureStore.recordWave(
+            ip: ip,
+            countryCode: reading?.countryCode ?? "",
+            attempts: attempts,
+            failures: tally.dead
+        )
+        if let snap = ExitIPFailureStore.snapshot(for: ip), snap.looksLikeIPBan {
+            log(
+                "Exit IP \(ip) has \(snap.failures)/\(snap.attempts) fails — this address may be banned. Switch to an Australian VPN (Mullvad → Australia).",
+                level: .warning
+            )
+            vpnSuggestionMessage =
+                "Exit IP \(ip) failed every recent PPSR check (\(snap.failures)/\(snap.attempts)). This IP may be banned — connect an Australian Mullvad relay."
+        }
+    }
+
+    /// Soft banner copy when the phone is not on Mullvad or an IP looks banned.
+    var vpnSuggestionMessage: String? = nil
+
+    /// Refreshes the soft AU-VPN suggestion (non-blocking).
+    func refreshVPNSuggestion() {
+        if let ban = ExitIPFailureStore.banSuggestion() {
+            vpnSuggestionMessage =
+                "Exit IP \(ban.ip) failed every recent check (\(ban.failures)/\(ban.attempts)). This IP may be banned — use an Australian VPN."
+            return
+        }
+        if network.mode != .mullvad {
+            vpnSuggestionMessage =
+                "Not using Mullvad. PPSR fails on non-Australian exits — connect an Australian VPN before long runs."
+            return
+        }
+        if let reading = ExitCountryGuard.shared.freshReading, !reading.isAustralia {
+            vpnSuggestionMessage =
+                "Exit looks like \(reading.locationLine). Use an Australian Mullvad relay before burning more PPSR reports."
+            return
+        }
+        vpnSuggestionMessage = nil
+    }
 
     /// Warns about a non-Australian exit, then runs `action`.
     ///

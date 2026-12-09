@@ -49,7 +49,7 @@ nonisolated struct StoredSettings: Sendable {
     /// spending on by itself.
     var boatFactsCheckEnabled: Bool = false
     /// Whether a BoatFacts run drives the page invisibly: no live watch pane,
-    /// no live sheet, no session snapshots. Off by default — an absent key
+    /// no live watch sheet (proof screenshots still kept). Off by default — an absent key
     /// reads as false, so runs stay visible out of the box.
     var boatFactsHeadless: Bool = false
     /// Whether a failed PPSR report is put to the payment service for a second
