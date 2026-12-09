@@ -372,7 +372,12 @@ final class PayWayDirectSession {
         do {
             phase("Reading the confirmation")
             let schema = try await fetchSchema(token: token, form: "confirm-payment-details")
-            carriesSecurityCheck = schema.contains("\"recaptcha\"")
+            // Match PayWaySchemaReader: Turnstile / hCaptcha / captcha, not only
+            // the literal "recaptcha" string — otherwise CapSolver page fallback
+            // opens without expectsSecurityCheck.
+            let lowered = schema.lowercased()
+            carriesSecurityCheck = PayWaySchemaField.securityCheckTypes
+                .contains { lowered.contains($0) }
         } catch {
             // Not fatal on its own — the confirmation can still be attempted —
             // but worth saying, because it changes how a refusal should read.

@@ -151,7 +151,7 @@ struct SettingsLibrarySection: View {
         } header: {
             Text("Import And Cleanup")
         } footer: {
-            Text("All on by default. Expired cards are always left out of imports and moved to Removed on launch — a paid search on them has a known answer. With Remove Verified Fails on, cards confirmed dead (either across both registers and tokenise when double-check is on, or via a verified fail screenshot when double-check is off) move to Removed; turn it off to keep dead cards in your Dead list. Working cards are never touched, and everything in Removed can be restored.")
+            Text("All on by default. Expired cards are always left out of imports and moved to Removed on launch — a paid search on them has a known answer. With Remove Verified Fails on, only certain-dead cards move to Removed: at least 3 of PPSR, PayWay, BoatFacts, and Tokenise must have failed the card (screenshot evidence still required when double-check is off). Turn it off to keep dead cards in your Dead list. Working cards are never touched, and everything in Removed can be restored.")
         }
     }
     private var duplicatesSection: some View {

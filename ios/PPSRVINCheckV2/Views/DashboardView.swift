@@ -226,7 +226,7 @@ struct DashboardView: View {
             HStack(spacing: 8) {
                 Image(systemName: "tray.and.arrow.down.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                 Text(waitingFiles.count == 1 ? "A file is waiting" : "\(waitingFiles.count) files are waiting")
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 0)
@@ -242,7 +242,7 @@ struct DashboardView: View {
         .clipShape(.rect(cornerRadius: 16, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.teal.opacity(0.35), lineWidth: 1)
+                .strokeBorder(ConsoleTheme.process.opacity(0.35), lineWidth: 1)
         }
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
@@ -255,9 +255,9 @@ struct DashboardView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "tablecells")
                         .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(ConsoleTheme.process)
                         .frame(width: 26, height: 26)
-                        .background(Color.teal.opacity(0.12), in: .rect(cornerRadius: 8))
+                        .background(ConsoleTheme.process.opacity(0.12), in: .rect(cornerRadius: 8))
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(file.displayName)
@@ -274,7 +274,7 @@ struct DashboardView: View {
 
                     Text("Import")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(ConsoleTheme.process)
                 }
                 .contentShape(.rect)
             }
@@ -311,7 +311,7 @@ struct DashboardView: View {
         )
 
         if !vm.testingCards.isEmpty {
-            cardSection(title: "Checking Now", cards: vm.testingCards, color: .teal, icon: "arrow.triangle.2.circlepath")
+            cardSection(title: "Checking Now", cards: vm.testingCards, color: ConsoleTheme.process, icon: "arrow.triangle.2.circlepath")
         }
         if !vm.cardsNeedingRetest.isEmpty {
             needsRetestSection
@@ -357,7 +357,7 @@ struct DashboardView: View {
                     cardSection(
                         title: "Checking Now",
                         cards: vm.testingCards,
-                        color: .teal,
+                        color: ConsoleTheme.process,
                         icon: "arrow.triangle.2.circlepath"
                     )
                 }
@@ -383,7 +383,7 @@ struct DashboardView: View {
             HStack(spacing: 6) {
                 Image(systemName: "wave.3.right")
                     .font(.subheadline)
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                 Text("This Wave")
                     .font(.headline)
                 Spacer()
@@ -391,9 +391,9 @@ struct DashboardView: View {
                     .font(.system(.caption, design: .monospaced, weight: .bold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.teal.opacity(0.12))
+                    .background(ConsoleTheme.process.opacity(0.12))
                     .clipShape(Capsule())
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
 
                 Button {
                     vm.showQueue = true
@@ -404,7 +404,7 @@ struct DashboardView: View {
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.bold))
                     }
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                 }
                 .buttonStyle(PressableButtonStyle())
                 .accessibilityHint("Opens the full queue")
@@ -412,7 +412,7 @@ struct DashboardView: View {
 
             ForEach(vm.thisWaveCards.prefix(Self.sectionPreviewLimit)) { card in
                 NavigationLink(value: CardRoute(card.id)) {
-                    CardRow(vm: vm, card: card, accentColor: .teal)
+                    CardRow(vm: vm, card: card, accentColor: ConsoleTheme.process)
                 }
                 .buttonStyle(.plain)
             }
@@ -440,7 +440,7 @@ struct DashboardView: View {
             HStack(spacing: 12) {
                 Image(systemName: "bolt.shield.fill")
                     .font(.system(size: 28))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
                     .symbolEffect(.pulse, isActive: vm.isRunning)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -687,24 +687,30 @@ struct DashboardView: View {
             HStack(spacing: 6) {
                 Image(systemName: "trash.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ConsoleTheme.danger)
                 Text("Dead Cards")
                     .font(.headline)
                 Spacer()
-                Text("\(vm.deadCards.count)")
-                    .font(.system(.caption, design: .monospaced, weight: .bold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Color.red.opacity(0.12))
-                    .clipShape(Capsule())
-                    .foregroundStyle(.red)
+                Button {
+                    vm.openDeadCardsList()
+                } label: {
+                    Text("\(vm.deadCards.count)")
+                        .font(.system(.caption, design: .monospaced, weight: .bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(ConsoleTheme.danger.opacity(0.12))
+                        .clipShape(Capsule())
+                        .foregroundStyle(ConsoleTheme.danger)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Open dead cards in Cards tab")
 
                 Button {
                     vm.purgeDeadCards()
                 } label: {
                     Text("Purge All")
                         .font(.caption.bold())
-                        .foregroundStyle(.red)
+                        .foregroundStyle(ConsoleTheme.danger)
                 }
                 .sensoryFeedback(.warning, trigger: vm.deadCards.count)
             }
@@ -848,7 +854,7 @@ struct DashboardView: View {
             VStack(spacing: 12) {
                 Image(systemName: "creditcard.trianglebadge.exclamationmark")
                     .font(.system(size: 42))
-                    .foregroundStyle(.teal)
+                    .foregroundStyle(ConsoleTheme.process)
 
                 Text("No Cards Yet")
                     .font(.title3.bold())
@@ -966,7 +972,7 @@ struct CardRow: View {
 
                 if card.status == .testing {
                     ProgressView()
-                        .tint(.teal)
+                        .tint(ConsoleTheme.process)
                 } else {
                     CardActionButtons(vm: vm, card: card)
                     Image(systemName: "chevron.right")

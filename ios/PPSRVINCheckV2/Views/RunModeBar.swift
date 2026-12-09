@@ -115,7 +115,7 @@ struct RunModeBar: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(isCompact ? .small : .regular)
-                .tint(.teal)
+                .tint(ConsoleTheme.process)
                 .padding(.top, 4)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -139,7 +139,7 @@ struct RunModeBar: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(isCompact ? .small : .regular)
-                .tint(vm.boatFactsHeadless ? .orange : .teal)
+                .tint(vm.boatFactsHeadless ? ConsoleTheme.warning : ConsoleTheme.process)
                 .padding(.top, 4)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
@@ -158,7 +158,7 @@ struct RunModeBar: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(isCompact ? .small : .regular)
-                    .tint(.teal)
+                    .tint(ConsoleTheme.process)
                     .padding(.top, 4)
                     .transition(.opacity.combined(with: .move(edge: .top)))
                 }

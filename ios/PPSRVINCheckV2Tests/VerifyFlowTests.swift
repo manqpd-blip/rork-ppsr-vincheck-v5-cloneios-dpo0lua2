@@ -463,10 +463,12 @@ struct VerifyFlowTests {
         #expect(card.failSettlement != nil)
         #expect(card.lastConclusiveAt == declinedAt)
         #expect(card.lastConclusiveVerdict == false)
-        #expect(CardLedger.shared.hasFailed(pan))
-        #expect(CardLedger.shared.entry(for: pan)?.source == .boatFacts)
+        // FailSettlement from the retest loop is set, but permanent ledger
+        // exclusion still waits for DeathCertaintyPolicy (3/4 systems).
+        #expect(!card.isCertainDead)
+        #expect(!CardLedger.shared.hasFailed(pan))
 
-        // Settling Verify via PayWay restores Working and clears the permanent failure exclusion.
+        // Settling Verify via PayWay restores Working.
         card.markNeedsPayWayVerify()
         card.settleVerification(passed: true)
         #expect(card.status == .working)

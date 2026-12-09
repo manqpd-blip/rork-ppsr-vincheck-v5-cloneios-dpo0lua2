@@ -445,6 +445,8 @@ final class AutomationViewModel {
     var pendingTab: AppTab?
     /// The card to scroll into view on Working Cards after a PayWay proof.
     var pendingFocusCardID: String?
+    /// Working tab segment to open (Cards vs Verify). Adopted once by WorkingCardsView.
+    var pendingWorkingSegment: WorkingSegment?
 
     /// Returns to Working Cards after a PayWay proof pause.
     func requestWorkingCardsReturn(cardID: String) {
@@ -452,11 +454,24 @@ final class AutomationViewModel {
         pendingTab = .workingCards
     }
 
+    /// Opens Working → Verify so Dashboard / counts hand off into the same list.
+    func openVerifyList() {
+        pendingWorkingSegment = .verify
+        pendingTab = .workingCards
+    }
+
+    /// Opens the Cards tab narrowed to Dead — used by the Dashboard dead preview.
+    func openDeadCardsList() {
+        pendingStatusFilter = .dead
+        pendingTab = .savedCards
+    }
+
     /// Opens the card list narrowed to one value of one facet.
     func openCardList(filteredBy value: String, facet: CardFilterFacet) {
         var state = CardFilterState()
         state.toggle(value, in: facet)
         pendingCardFilter = state
+        pendingTab = .savedCards
     }
 
     /// Opens the card list with nothing narrowed, for the "and N more" lines.
@@ -466,6 +481,7 @@ final class AutomationViewModel {
     /// narrowed to — which is what someone asking to see the rest expects.
     func openCardList() {
         pendingCardFilter = CardFilterState()
+        pendingTab = .savedCards
     }
 
     var screenshotCropRect: CGRect = .zero {
@@ -2215,7 +2231,17 @@ final class AutomationViewModel {
     /// existed is in the list and not in the history, and both are reasons not to
     /// buy the same card again.
     var previouslyFailedNumbers: Set<String> {
-        CardLedger.shared.failedNumbers.union(deadCards.map { CardDigits.plain($0.number) })
+        // Only certain-dead (3/4 systems) blocks imports forever. Provisional
+        // single-register fails stay out so more opinions can still be gathered.
+        let certainLive = cards
+            .filter(\.isCertainDead)
+            .map { CardDigits.plain($0.number) }
+        let certainRemoved = removedCards
+            .filter { $0.card.isCertainDead || $0.reason == .verifiedFail }
+            .map { CardDigits.plain($0.card.number) }
+        return CardLedger.shared.failedNumbers
+            .union(certainLive)
+            .union(certainRemoved)
     }
 
     var untestedCards: [TestCard] {
@@ -3410,8 +3436,10 @@ final class AutomationViewModel {
         guard let card = cards.first(where: { $0.id == screenshot.cardId }) else { return }
         // While the card is still mid-check, queued for tokenise confirmation, or
         // waiting on a second-register death certificate, removal waits until the
-        // verdict settles.
+        // verdict settles. Certain-dead (3/4) is required — a single screenshot
+        // alone never removes a card forever.
         guard card.status == .dead,
+              card.isCertainDead,
               !pendingDoubleCheckIDs.contains(card.id),
               !pendingDeathCertificateIDs.contains(card.id) else { return }
         guard screenshot.canJustifyCardRemoval else {
@@ -3427,23 +3455,23 @@ final class AutomationViewModel {
     private func purgeVerifiedDeadCard(_ card: TestCard, reason: CardRemovalReason = .verifiedFail) {
         guard autoPurgeVerifiedDead,
               card.status == .dead,
+              card.isCertainDead,
               !pendingDoubleCheckIDs.contains(card.id),
               !pendingDeathCertificateIDs.contains(card.id) else { return }
         moveToRemoved([card], reason: reason)
         log(
-            "Moved \(card.brand.rawValue) \(card.number) to Removed — the screenshot confirmed the fail",
+            "Moved \(card.brand.rawValue) \(card.number) to Removed — \(DeathCertaintyPolicy.snapshot(for: card).summary)",
             level: .info
         )
     }
 
     /// Evaluates `autoPurgeVerifiedDead` after a fail verdict has settled onto the card.
     ///
-    /// Live screenshots arrive before `handleOutcome` sets `card.status = .dead`, so
-    /// checking here ensures single-register fails (when tokenise confirmation is off
-    /// or already settled) honor Remove Verified Fails immediately.
+    /// Requires DeathCertaintyPolicy (3/4 systems) plus a traceable fail screenshot.
     private func purgeDeadCardIfSettledWithProof(_ card: TestCard) {
         guard autoPurgeVerifiedDead,
               card.status == .dead,
+              card.isCertainDead,
               // A card waiting in Verify is contradicted, not settled: the bank
               // accepted it after this very register failed it, so no screenshot
               // from this attempt is proof of anything.
@@ -3454,6 +3482,15 @@ final class AutomationViewModel {
             $0.cardId == card.id && $0.kind != .payment && $0.effectiveResult == .markedFail
         }) else { return }
         purgeVerifiedDeadCard(for: failShot)
+    }
+
+    /// Moves cards that just crossed the 3/4 certain-dead bar to Removed when
+    /// the setting is on.
+    private func purgeCertainDeadIfReady(_ card: TestCard) {
+        card.sealAsCertainDeadIfReady()
+        guard card.isCertainDead else { return }
+        pendingDeathCertificateIDs.remove(card.id)
+        purgeVerifiedDeadCard(card)
     }
 
     func resetScreenshotOverride(_ screenshot: DebugScreenshot) {
@@ -4452,10 +4489,19 @@ final class AutomationViewModel {
             case .declined:
                 card.settleVerification(passed: false)
                 settled += 1
-                log(
-                    "\(shown) — PayWay declined the Verify charge. Left Verify; status stays as the register left it.",
-                    level: .warning
-                )
+                let snap = DeathCertaintyPolicy.snapshot(for: card)
+                if snap.isCertainDead {
+                    log(
+                        "\(shown) — PayWay declined Verify. \(snap.summary) — sealed certain-dead.",
+                        level: .warning
+                    )
+                    purgeCertainDeadIfReady(card)
+                } else {
+                    log(
+                        "\(shown) — PayWay declined the Verify charge. Left Verify; \(snap.summary).",
+                        level: .warning
+                    )
+                }
             case .undetermined, .failed:
                 break
             }
@@ -5214,46 +5260,55 @@ final class AutomationViewModel {
     // MARK: - Death certificates
 
     /// What a tokenise-confirmed fail still owes before it can remove a card:
-    /// the other register's say.
+    /// enough independent fail votes (DeathCertaintyPolicy: ≥3 of 4 systems).
     ///
-    /// `confirmed` holds cards the bank just agreed were dead. A card both
-    /// PPSR and BoatFacts have failed is certified on the spot and moved to
-    /// Removed. One with only one register against it is ambiguous — a
-    /// register can be wrong about a card the bank accepts — so the other
-    /// register gets its say before removal, and until then the card stays in
-    /// the library, dead, wearing its evidence.
+    /// `confirmed` holds cards the bank just agreed were dead. Certain-dead
+    /// cards (PPSR / PayWay / BoatFacts / Tokenise — any three) seal and move
+    /// to Removed. Fewer votes keep the card in the library and open a
+    /// certificate for the missing systems.
     private func certifyDeathCertificateCandidates(_ confirmed: [TestCard]) {
         var certified: [TestCard] = []
         for card in confirmed {
             let shown = "\(card.brand.rawValue) \(CardDigits.grouped(card.number))"
-            if card.hasBoatFactsDecline && card.hasConclusivePPSRFail {
+            let snap = DeathCertaintyPolicy.snapshot(for: card)
+            card.sealAsCertainDeadIfReady(note: snap.summary)
+            if snap.isCertainDead {
                 certified.append(card)
-            } else if card.hasBoatFactsDecline {
+                continue
+            }
+            // Still short of 3/4 — ask for whichever register has not spoken.
+            if !card.hasConclusivePPSRFail {
                 if BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: .ppsr) {
-                    log("\(shown) — PPSR death-certificate check skipped because BIN \(card.binPrefix) is marked not compatible with PPSR. Card stays in library.", level: .info)
+                    log("\(shown) — PPSR death-certificate check skipped because BIN \(card.binPrefix) is marked not compatible with PPSR. \(snap.summary).", level: .info)
                 } else {
                     pendingDeathCertificateIDs.insert(card.id)
-                    log("\(shown) — the bank agreed with the BoatFacts decline, but PPSR has not had its say. Death certificate open: a PPSR check settles it before removal.", level: .info)
+                    log("\(shown) — \(snap.summary). Death certificate open: a PPSR check adds a vote before removal.", level: .info)
                 }
-            } else {
+            } else if !card.hasBoatFactsDecline {
                 if BINCompatibilityStore.shared.isIncompatible(bin: card.binPrefix, with: .boatFacts) {
-                    log("\(shown) — BoatFacts death-certificate check skipped because BIN \(card.binPrefix) is marked not compatible with BoatFacts. Card stays in library.", level: .info)
+                    log("\(shown) — BoatFacts death-certificate check skipped because BIN \(card.binPrefix) is marked not compatible with BoatFacts. \(snap.summary).", level: .info)
                 } else {
                     pendingDeathCertificateIDs.insert(card.id)
-                    log("\(shown) — the bank agreed with the fail, but only PPSR has spoken. Death certificate open: a \(BoatFactsRunner.amountLabel) BoatFacts report settles it before removal.", level: .info)
+                    log("\(shown) — \(snap.summary). Death certificate open: a \(BoatFactsRunner.amountLabel) BoatFacts report adds a vote before removal.", level: .info)
                 }
+            } else if !card.hasPayWayDecline {
+                pendingDeathCertificateIDs.insert(card.id)
+                log("\(shown) — \(snap.summary). Death certificate open: a PayWay charge (or Verify) adds the third fail vote before removal.", level: .info)
+            } else {
+                pendingDeathCertificateIDs.insert(card.id)
+                log("\(shown) — \(snap.summary). Still short of \(DeathCertaintyPolicy.requiredFailVotes) fail votes — card stays in library.", level: .info)
             }
         }
         if !certified.isEmpty {
             if autoPurgeVerifiedDead {
                 moveToRemoved(certified, reason: .verifiedFail)
                 log(
-                    "Moved \(certified.count) certified dead card\(certified.count == 1 ? "" : "s") to Removed — both registers failed and the bank refused too",
+                    "Moved \(certified.count) certain-dead card\(certified.count == 1 ? "" : "s") to Removed — \(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount) systems failed",
                     level: .info
                 )
             } else {
                 log(
-                    "Certified \(certified.count) dead card\(certified.count == 1 ? "" : "s") across both registers and the bank — kept in Dead because Remove Verified Fails is off",
+                    "Sealed \(certified.count) certain-dead card\(certified.count == 1 ? "" : "s") (\(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount) systems) — kept in Dead because Remove Verified Fails is off",
                     level: .info
                 )
             }
@@ -5283,9 +5338,13 @@ final class AutomationViewModel {
         // Re-read each card rather than trusting why it was queued: legs land
         // out of order, and a card both registers have failed by now is
         // certified however it got here.
-        let certified = pending.filter { $0.hasBoatFactsDecline && $0.hasConclusivePPSRFail }
-        let rawOwedBoatFacts = pending.filter { !$0.hasBoatFactsDecline }
-        let rawOwedPPSR = pending.filter { $0.hasBoatFactsDecline && !$0.hasConclusivePPSRFail }
+        for card in pending {
+            card.sealAsCertainDeadIfReady()
+        }
+        let certified = pending.filter(\.isCertainDead)
+        let stillPending = pending.filter { !$0.isCertainDead }
+        let rawOwedBoatFacts = stillPending.filter { !$0.hasBoatFactsDecline }
+        let rawOwedPPSR = stillPending.filter { $0.hasBoatFactsDecline && !$0.hasConclusivePPSRFail }
 
         let skippedBoatFacts = rawOwedBoatFacts.filter {
             BINCompatibilityStore.shared.isIncompatible(bin: $0.binPrefix, with: .boatFacts)
@@ -5310,19 +5369,17 @@ final class AutomationViewModel {
             if autoPurgeVerifiedDead {
                 moveToRemoved(certified, reason: .verifiedFail)
                 log(
-                    "Moved \(certified.count) certified dead card\(certified.count == 1 ? "" : "s") to Removed — both registers failed and the bank refused too",
+                    "Moved \(certified.count) certain-dead card\(certified.count == 1 ? "" : "s") to Removed — \(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount) systems failed",
                     level: .info
                 )
             } else {
                 log(
-                    "Certified \(certified.count) dead card\(certified.count == 1 ? "" : "s") across both registers and the bank — kept in Dead because Remove Verified Fails is off",
+                    "Sealed \(certified.count) certain-dead card\(certified.count == 1 ? "" : "s") — kept in Dead because Remove Verified Fails is off",
                     level: .info
                 )
             }
         }
-        // The certificates still owed a register stay open and wait for a run
-        // you start yourself — the certificate's opening already said which
-        // register each one is owed.
+        // Certificates still short of 3/4 stay open for a run you start yourself.
     }
 
     /// Settles a PPSR verdict that ran as a verify leg, when one is open.

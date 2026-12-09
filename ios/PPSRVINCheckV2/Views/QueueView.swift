@@ -186,7 +186,7 @@ struct QueueView: View {
             } label: {
                 Label("Skip", systemImage: "arrowshape.turn.up.backward.2.fill")
             }
-            .tint(.indigo)
+            .tint(ConsoleTheme.process)
         }
         .contextMenu {
             NavigationLink(value: CardRoute(card.id)) {

@@ -8,9 +8,9 @@ import UIKit
 /// phone, and every read of the list would pay for pictures nobody is looking
 /// at. The record stores a file name; this store owns the file.
 ///
-/// Only endings worth explaining keep a picture — a payment that simply worked
-/// needs no evidence, and skipping those is what stops the folder growing
-/// without limit during a long run.
+/// Every ending keeps pictures while the runner asks for them — paid included —
+/// so a proving run and a later dispute both have DOM-tied frames. Growth is
+/// bounded by `imageLimit`, not by dropping successful payments.
 @MainActor
 final class WayEvidenceStore {
     static let shared = WayEvidenceStore()

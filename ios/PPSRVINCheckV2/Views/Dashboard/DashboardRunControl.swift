@@ -9,10 +9,10 @@ struct DashboardRunControl: View {
     var body: some View {
         runControl
 
-        // PayWay amount is always visible on the Start face — every PayWay
-        // button elsewhere reads this same figure.
+        // Mode + PayWay amount on the Start face so Dashboard matches Working /
+        // OneTap and cannot silently start the wrong register.
         if !vm.isRunning {
-            WayAmountControlRow(vm: vm, isCompact: true, prompt: "PayWay will charge")
+            RunModeBar(vm: vm, isCompact: true)
                 .padding(.horizontal, 4)
         }
 
@@ -233,7 +233,7 @@ struct DashboardRunControl: View {
                 title: "Paste Cards",
                 detail: "Any usual format",
                 icon: "text.alignleft",
-                tint: .indigo
+                tint: ConsoleTheme.process
             ) { showPasteSheet = true }
         }
     }
@@ -461,7 +461,7 @@ struct DashboardRunControl: View {
             HStack(spacing: 12) {
                 Image(systemName: vm.resumeSymbolName)
                     .font(.title2)
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(ConsoleTheme.process)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(vm.resumeHeadline)
@@ -483,7 +483,7 @@ struct DashboardRunControl: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
                         .foregroundStyle(.white)
-                        .background(Color.indigo, in: .rect(cornerRadius: 12))
+                        .background(ConsoleTheme.process, in: .rect(cornerRadius: 12))
                 }
                 .buttonStyle(PressableButtonStyle())
 
@@ -494,8 +494,8 @@ struct DashboardRunControl: View {
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
-                        .foregroundStyle(.indigo)
-                        .background(Color.indigo.opacity(0.14), in: .rect(cornerRadius: 12))
+                        .foregroundStyle(ConsoleTheme.process)
+                        .background(ConsoleTheme.process.opacity(0.14), in: .rect(cornerRadius: 12))
                 }
                 .buttonStyle(PressableButtonStyle())
             }
@@ -511,7 +511,7 @@ struct DashboardRunControl: View {
         .clipShape(.rect(cornerRadius: 18, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.indigo.opacity(0.35), lineWidth: 1)
+                .stroke(ConsoleTheme.process.opacity(0.35), lineWidth: 1)
         )
         .transition(.opacity.combined(with: .move(edge: .top)))
     }

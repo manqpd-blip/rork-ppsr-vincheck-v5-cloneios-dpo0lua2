@@ -174,9 +174,9 @@ private struct CardActionButton: View {
 
     private var tint: Color {
         switch mode {
-        case .ppsr: .teal
+        case .ppsr: ConsoleTheme.process
         case .way: .green
-        case .boatFacts: .cyan
+        case .boatFacts: ConsoleTheme.routePreferred
         default: .green
         }
     }

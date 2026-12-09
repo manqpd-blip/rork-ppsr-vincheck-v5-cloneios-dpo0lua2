@@ -111,10 +111,14 @@ struct WorkingCardsView: View {
             guard id != nil, segment == .verify else { return }
             withAnimation(.snappy) { segment = .cards }
         }
+        .onChange(of: vm.pendingWorkingSegment) { _, pending in
+            adoptPendingWorkingSegment(pending)
+        }
         // The return can land on a tab that was not alive when the card was
         // chosen, so the change above never fired. Picked up on arrival instead;
         // the merged list's own appearance then does the scroll.
         .onAppear {
+            adoptPendingWorkingSegment(vm.pendingWorkingSegment)
             guard vm.pendingFocusCardID != nil, segment == .verify else { return }
             segment = .cards
         }
@@ -648,6 +652,12 @@ struct WorkingCardsView: View {
             guard !Task.isCancelled else { return }
             withAnimation { showCopiedToast = false }
         }
+    }
+
+    private func adoptPendingWorkingSegment(_ pending: WorkingSegment?) {
+        guard let pending else { return }
+        withAnimation(.snappy) { segment = pending }
+        vm.pendingWorkingSegment = nil
     }
 }
 

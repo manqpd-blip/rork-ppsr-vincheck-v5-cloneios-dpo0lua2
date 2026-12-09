@@ -136,20 +136,20 @@ struct DashboardSecondaryCards: View {
                 HStack(spacing: 7) {
                     Image(systemName: "scope")
                         .font(.subheadline)
-                        .foregroundStyle(.teal)
+                        .foregroundStyle(ConsoleTheme.process)
                     Text("What Is Working")
                         .font(.headline)
                     Spacer(minLength: 0)
                 }
 
                 if !bestBins.isEmpty {
-                    cohortGroup("Best BINs", cohorts: bestBins, facet: .bin, tint: .green)
+                    cohortGroup("Best BINs", cohorts: bestBins, facet: .bin, tint: ConsoleTheme.success)
                 }
                 if !bestBanks.isEmpty {
-                    cohortGroup("Best banks", cohorts: bestBanks, facet: .bank, tint: .green)
+                    cohortGroup("Best banks", cohorts: bestBanks, facet: .bank, tint: ConsoleTheme.success)
                 }
                 if !worstBins.isEmpty, worstBins.first?.rate ?? 1 < 0.5 {
-                    cohortGroup("Worth skipping", cohorts: worstBins, facet: .bin, tint: .red)
+                    cohortGroup("Worth skipping", cohorts: worstBins, facet: .bin, tint: ConsoleTheme.danger)
                 }
 
                 Text("Rates count checks that settled. Anything under \(CardIntelligence.minimumSample) settled checks is left out of the ranking — it is not enough to act on.")
@@ -242,7 +242,7 @@ struct DashboardSecondaryCards: View {
             HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
                     .font(.subheadline)
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(ConsoleTheme.process)
                 Text("Recently Tested")
                     .font(.headline)
                 Spacer(minLength: 0)
@@ -250,9 +250,9 @@ struct DashboardSecondaryCards: View {
                     .font(.system(.caption, design: .monospaced, weight: .bold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Color.indigo.opacity(0.12))
+                    .background(ConsoleTheme.process.opacity(0.12))
                     .clipShape(Capsule())
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(ConsoleTheme.process)
             }
 
             // Already bounded to the handful the front page wants, so this does not
@@ -273,7 +273,7 @@ struct DashboardSecondaryCards: View {
                 countTile(
                     value: vm.workingCards.count,
                     label: vm.workingCards.count == 1 ? "Working" : "Working",
-                    tint: .green,
+                    tint: ConsoleTheme.success,
                     footnote: vm.workingCards.isEmpty ? "none yet" : "tap to copy",
                     icon: "checkmark.seal.fill"
                 )
@@ -288,13 +288,21 @@ struct DashboardSecondaryCards: View {
             .accessibilityLabel("\(vm.workingCards.count) working cards")
             .accessibilityHint("Tap to copy every working card. Press and hold to open the one tap list.")
 
-            countTile(
-                value: vm.deadCards.count,
-                label: "Dead",
-                tint: .red,
-                footnote: vm.deadCards.isEmpty ? "none" : "declined",
-                icon: "xmark.octagon.fill"
-            )
+            Button {
+                vm.openDeadCardsList()
+            } label: {
+                countTile(
+                    value: vm.deadCards.count,
+                    label: "Dead",
+                    tint: ConsoleTheme.danger,
+                    footnote: vm.deadCards.isEmpty ? "none" : "open list",
+                    icon: "xmark.octagon.fill"
+                )
+            }
+            .buttonStyle(PressableButtonStyle())
+            .disabled(vm.deadCards.isEmpty)
+            .accessibilityLabel("\(vm.deadCards.count) dead cards")
+            .accessibilityHint("Opens the Cards tab filtered to Dead")
 
             countTile(
                 value: vm.cards.count,
@@ -485,7 +493,7 @@ struct RecentResultRow: View {
                     if card.requeueCount > 0 {
                         Text("\(card.requeueCount) requeued")
                             .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(ConsoleTheme.warning)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                     }

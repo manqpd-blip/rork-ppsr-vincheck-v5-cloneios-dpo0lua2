@@ -411,14 +411,17 @@ struct CardDetailRunTab: View {
 
     /// Why this fail will never be argued with again.
     ///
-    /// The other end of the second opinion, and it needs saying out loud: a
-    /// card that has been through the whole loop looks identical to one that
-    /// simply failed, and without this the natural question — "why isn't this
-    /// one being double-checked?" — has no answer anywhere on screen.
+    /// Certain-dead requires ≥3 of PPSR / PayWay / BoatFacts / Tokenise. A
+    /// FailSettlement badge without that bar still means second opinions are
+    /// closed for the retest loop, but import exclusion waits for 3/4.
     private func failConfirmedSection(_ settlement: FailSettlement) -> some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 FailConfirmedBadge()
+
+                Text(DeathCertaintyPolicy.snapshot(for: card).summary)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(card.isCertainDead ? ConsoleTheme.danger : ConsoleTheme.warning)
 
                 Text(settlement.explanation)
                     .font(.caption)

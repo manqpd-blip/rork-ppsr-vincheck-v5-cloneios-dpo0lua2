@@ -181,8 +181,10 @@ final class TestCard: Identifiable {
     /// True when this card is back in the queue because the bank disagreed.
     var needsRetest: Bool { retestMark != nil && status == .untested }
 
-    /// True when this fail has been argued out and lost. Never re-offered.
-    var isFailConfirmed: Bool { failSettlement != nil && status == .dead }
+    /// True when this fail is sealed certain-dead (3/4 systems) or already settled.
+    var isFailConfirmed: Bool {
+        status == .dead && (failSettlement != nil || isCertainDead)
+    }
 
     /// True when a second opinion may still be asked for.
     ///
@@ -395,18 +397,31 @@ final class TestCard: Identifiable {
         boatFactsHistory.filter { !$0.isProving }.reduce(0) { $0 + $1.paidDollars }
     }
 
-    /// True when BoatFacts has declined this card at least once — one leg of
-    /// the evidence that a card is truly dead, waiting on the other register
-    /// to agree.
+    /// True when BoatFacts has declined this card at least once — one vote
+    /// toward `DeathCertaintyPolicy` certain-dead.
     var hasBoatFactsDecline: Bool {
         boatFactsHistory.contains { !$0.isProving && $0.outcome == .declined }
     }
 
     /// True when PPSR has returned at least one conclusive fail — requeues
-    /// excluded, because they say nothing about the card. The other leg.
+    /// excluded, because they say nothing about the card.
     var hasConclusivePPSRFail: Bool {
         testResults.contains { !$0.success && !$0.requeued }
     }
+
+    /// True when PayWay has declined at least one non-proving charge.
+    var hasPayWayDecline: Bool {
+        paymentHistory.contains { !$0.isProving && $0.outcome == .declined }
+            || (paymentBadge.map { !$0.isProving && $0.outcome == .declined } ?? false)
+    }
+
+    /// True when Tokenise has declined this card (latest stored outcome).
+    var hasTokeniseDecline: Bool {
+        tokenisation?.outcome == .declined
+    }
+
+    /// True when ≥3 of PPSR / PayWay / BoatFacts / Tokenise have failed the card.
+    var isCertainDead: Bool { DeathCertaintyPolicy.isCertainDead(self) }
 
     /// Which property register's failure placed this card into Needs PayWay
     /// Verify, or `nil` when Verify came from a PayWay decline on a card
@@ -642,7 +657,13 @@ final class TestCard: Identifiable {
         // A real verdict answers the question the mark was asking, whichever way
         // it goes. Leaving it up would badge a card that has just been re-tested.
         retestMark = nil
-        rememberForever(success ? .passed : .failed, source: .ppsr, note: error ?? "")
+        if success {
+            rememberForever(.passed, source: .ppsr, note: error ?? "")
+        } else {
+            // Provisional register fails stay in the library for more opinions.
+            // Permanent import exclusion waits for DeathCertaintyPolicy (3/4).
+            sealAsCertainDeadIfReady(note: error ?? "")
+        }
     }
 
     // MARK: - Busy, without deciding anything
@@ -725,6 +746,9 @@ final class TestCard: Identifiable {
             status = .working
             failSettlement = nil
             rememberForever(.passed, source: registerSource, note: "Settled Working via PayWay verification")
+        } else {
+            // Declined Verify is itself a PayWay fail vote toward certain-dead.
+            sealAsCertainDeadIfReady(note: "PayWay Verify declined")
         }
     }
 
@@ -739,10 +763,15 @@ final class TestCard: Identifiable {
             outcome: record.outcome,
             amount: record.amount,
             reference: record.reference,
-            at: record.finishedAt
+            at: record.finishedAt,
+            isProving: record.isProvingPayment
         )
         paymentHistory.insert(badge, at: 0)
         paymentBadge = badge
+        if record.outcome == .declined, !record.isProvingPayment {
+            sealAsCertainDeadIfReady(note: "PayWay declined \(record.amount)")
+            return
+        }
         guard record.outcome == .paid, !record.isProvingPayment else { return }
         // Verify membership is settled by `settleVerification` so BIN marks
         // and copy stay on that path; ordinary paid charges promote here.
@@ -801,8 +830,7 @@ final class TestCard: Identifiable {
             rememberForever(.passed, source: .boatFacts, note: record.detail ?? "")
         case .declined:
             // While PayWay Verify is outstanding, a BoatFacts decline must not
-            // write Dead or a standing failed ledger row — Verify is still the
-            // deciding answer (StatusPolicy).
+            // write Dead — Verify is still the deciding answer (StatusPolicy).
             if StatusPolicy.boatFactsDeclineShouldWriteDead(needsPayWayVerify: needsPayWayVerify) {
                 status = .dead
                 if let mark = retestMark {
@@ -814,7 +842,8 @@ final class TestCard: Identifiable {
                     )
                 }
                 retestMark = nil
-                rememberForever(.failed, source: .boatFacts, note: record.detail ?? "")
+                // Permanent ledger exclusion waits for DeathCertaintyPolicy (3/4).
+                sealAsCertainDeadIfReady(note: record.detail ?? "")
             } else {
                 rememberForever(.unclear, source: .boatFacts, note: record.detail ?? "")
             }
@@ -897,9 +926,14 @@ final class TestCard: Identifiable {
     /// A successful store is bank acceptance. Standalone Tokenise runs promote
     /// to Working / Passed. Double-check revive paths pass `promotesWorking:
     /// false` so a contradicted register fail stays Dead and moves to Needs
-    /// PayWay Verify instead of leaping into Working.
+    /// PayWay Verify instead of leaping into Working. A decline is a vote toward
+    /// certain-dead (3/4 systems).
     func applyTokenisation(_ record: TokenisationRecord, promotesWorking: Bool = true) {
         tokenisation = record
+        if record.outcome == .declined {
+            sealAsCertainDeadIfReady(note: record.errorMessage ?? "Tokenise declined")
+            return
+        }
         guard record.outcome == .tokenised, promotesWorking else { return }
         status = .working
         retestMark = nil
@@ -910,6 +944,27 @@ final class TestCard: Identifiable {
             source: .tokenisation,
             note: record.accountCode.map { "Stored as \($0)" } ?? "Tokenised"
         )
+    }
+
+    /// Seals the card as certain-dead once ≥3 of 4 systems have failed it.
+    ///
+    /// Writes `FailSettlement`, permanent ledger exclusion, and is the only
+    /// path a provisional register fail becomes never-see-again.
+    @discardableResult
+    func sealAsCertainDeadIfReady(note: String = "") -> Bool {
+        let snap = DeathCertaintyPolicy.snapshot(for: self)
+        guard snap.isCertainDead else { return false }
+        if status != .dead { status = .dead }
+        needsPayWayVerify = false
+        retestMark = nil
+        if failSettlement == nil {
+            failSettlement = FailSettlement(
+                reason: note.isEmpty ? snap.summary : note,
+                contradicted: snap.summary
+            )
+        }
+        rememberForever(.failed, source: snap.primaryFailSource, note: snap.summary)
+        return true
     }
 
     /// Alternative register for Needs PayWay Verify — never the one that failed.

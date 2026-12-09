@@ -521,16 +521,17 @@ struct PreviouslyFailedImportTests {
 
     // MARK: - The card model's own funnel
 
-    /// Every PPSR verdict reaches the ledger through the card itself, so no code
-    /// path can record a result without it also being remembered for good.
-    @Test func aCardRecordingAFailWritesItToTheSharedLedger() {
+    /// A single PPSR fail is provisional — permanent ledger exclusion waits for
+    /// DeathCertaintyPolicy (3/4 systems).
+    @Test func aCardRecordingAFailDoesNotSealTheLedgerAlone() {
         let number = "4242" + String(format: "%012d", Int.random(in: 100_000...999_999))
         let card = TestCard(number: number, expiryMonth: "12", expiryYear: "29", cvv: "123")
 
         card.recordResult(success: false, vin: "TESTVIN", duration: 1, error: "institution detected")
 
         #expect(card.status == .dead)
-        #expect(CardLedger.shared.hasFailed(number))
+        #expect(!card.isCertainDead)
+        #expect(!CardLedger.shared.hasFailed(number))
         CardLedger.shared.forget(number: number)
     }
 
@@ -545,10 +546,9 @@ struct PreviouslyFailedImportTests {
         CardLedger.shared.forget(number: number)
     }
 
-    /// A tokenisation decline is a verdict about the card, so it bars re-import
-    /// exactly as a PPSR fail does. Nothing was sent for a failed attempt, so
-    /// that one must not.
-    @Test func boatFactsOutcomesReachTheLedgerThroughTheCardExceptProvingRuns() {
+    /// A lone BoatFacts decline is provisional under DeathCertaintyPolicy.
+    /// Proving runs and unsent attempts never seal the ledger.
+    @Test func boatFactsOutcomesDoNotSealLedgerAloneExceptWhenCertainDead() {
         let provingNumber = Self.number(at: 500_001)
         let provingCard = TestCard(number: provingNumber, expiryMonth: "12", expiryYear: "29", cvv: "123")
         provingCard.applyBoatFacts(
@@ -596,7 +596,7 @@ struct PreviouslyFailedImportTests {
             )
         )
 
-        #expect(CardLedger.shared.hasFailed(declinedNumber))
+        #expect(!CardLedger.shared.hasFailed(declinedNumber), "single BoatFacts decline is provisional")
         #expect(!CardLedger.shared.hasFailed(unsentNumber), "Nothing was sent, so the card is unclear rather than failed")
         CardLedger.shared.forget(number: provingNumber)
         CardLedger.shared.forget(number: declinedNumber)

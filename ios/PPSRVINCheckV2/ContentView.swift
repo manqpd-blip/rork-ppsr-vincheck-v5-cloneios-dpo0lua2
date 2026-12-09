@@ -194,6 +194,14 @@ struct ContentView: View {
                 guard pending != nil else { return }
                 selectedTab = .savedCards
             }
+            .onChange(of: vm.pendingStatusFilter) { _, pending in
+                guard pending != nil else { return }
+                selectedTab = .savedCards
+            }
+            .onChange(of: vm.pendingWorkingSegment) { _, pending in
+                guard pending != nil else { return }
+                selectedTab = .workingCards
+            }
             .onChange(of: vm.pendingTab) { _, tab in
                 guard let tab else { return }
                 selectedTab = tab
