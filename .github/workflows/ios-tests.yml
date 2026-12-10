@@ -1,11 +1,19 @@
 name: iOS Tests
 
+# Hosted runners are billing-blocked on this private repo (payment / spending
+# limit). Auto push/PR triggers created four red checks without running a
+# single step. Keep this workflow available for manual / restored billing use,
+# and run the free local mirror instead: scripts/ci-local.sh
+#
+# To restore automatic PR checks after billing works, uncomment the
+# pull_request / push triggers below (or set them and keep workflow_dispatch).
 on:
-  pull_request:
-  push:
-    branches:
-      - main
-      - "cursor/**"
+  workflow_dispatch:
+  # pull_request:
+  # push:
+  #   branches:
+  #     - main
+  #     - "cursor/**"
 
 concurrency:
   group: ios-tests-${{ github.workflow }}-${{ github.ref }}
