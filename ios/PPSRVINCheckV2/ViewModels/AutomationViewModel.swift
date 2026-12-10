@@ -4895,12 +4895,18 @@ final class AutomationViewModel {
         if pendingDeathCertificateIDs.contains(card.id) {
             switch record.outcome {
             case .declined:
-                pendingDeathCertificateIDs.remove(card.id)
-                if autoPurgeVerifiedDead {
-                    moveToRemoved([card], reason: .verifiedFail)
-                    log("\(shown) — BoatFacts declined it too. Both registers and the bank agree: death certificate complete, card moved to Removed.", level: .error)
+                let snap = DeathCertaintyPolicy.snapshot(for: card)
+                card.sealAsCertainDeadIfReady(note: snap.summary)
+                if card.isCertainDead {
+                    pendingDeathCertificateIDs.remove(card.id)
+                    if autoPurgeVerifiedDead {
+                        moveToRemoved([card], reason: .verifiedFail)
+                        log("\(shown) — \(snap.summary): certain-dead, card moved to Removed.", level: .error)
+                    } else {
+                        log("\(shown) — \(snap.summary): certain-dead. Remove Verified Fails is off, so the card stays in Dead.", level: .error)
+                    }
                 } else {
-                    log("\(shown) — BoatFacts declined it too. Both registers and the bank agree: death certificate complete. Remove Verified Fails is off, so the card stays in Dead.", level: .error)
+                    log("\(shown) — BoatFacts declined; \(snap.summary) still short of \(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount).", level: .warning)
                 }
             case .paid:
                 pendingDeathCertificateIDs.remove(card.id)
@@ -5427,12 +5433,18 @@ final class AutomationViewModel {
             pendingDeathCertificateIDs.remove(card.id)
             log("\(shown) — PPSR passed it, contradicting a BoatFacts decline the bank had confirmed. The death certificate is torn up; the card is Working and the disagreement is yours to judge.", level: .success)
         } else if card.hasBoatFactsDecline {
-            pendingDeathCertificateIDs.remove(card.id)
-            if autoPurgeVerifiedDead {
-                moveToRemoved([card], reason: .verifiedFail)
-                log("\(shown) — PPSR failed it too. Both registers and the bank agree: death certificate complete, card moved to Removed.", level: .error)
+            let snap = DeathCertaintyPolicy.snapshot(for: card)
+            card.sealAsCertainDeadIfReady(note: snap.summary)
+            if card.isCertainDead {
+                pendingDeathCertificateIDs.remove(card.id)
+                if autoPurgeVerifiedDead {
+                    moveToRemoved([card], reason: .verifiedFail)
+                    log("\(shown) — \(snap.summary): certain-dead, card moved to Removed.", level: .error)
+                } else {
+                    log("\(shown) — \(snap.summary): certain-dead. Remove Verified Fails is off, so the card stays in Dead.", level: .error)
+                }
             } else {
-                log("\(shown) — PPSR failed it too. Both registers and the bank agree: death certificate complete. Remove Verified Fails is off, so the card stays in Dead.", level: .error)
+                log("\(shown) — PPSR failed; \(snap.summary) still short of \(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount).", level: .warning)
             }
         }
     }
