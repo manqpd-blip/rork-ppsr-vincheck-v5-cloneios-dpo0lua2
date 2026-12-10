@@ -713,7 +713,7 @@ final class AutomationViewModel {
 
     /// Cards whose death certificate is still open.
     ///
-    /// A card only truly leaves the library when both registers have failed it
+    /// A card only truly leaves the library when DeathCertaintyPolicy (≥3/4) seals it
     /// and the bank has refused it via the tokenise test. Each pending ID owes
     /// one register leg — a BoatFacts report where only PPSR has failed, a
     /// PPSR check where only BoatFacts has declined — and until that leg lands
@@ -4933,7 +4933,7 @@ final class AutomationViewModel {
     /// the live BoatFacts flow completes end to end, leaving the card's status
     /// untouched.
     func proveBoatFactsCompletes(with card: TestCard, onFinished: @escaping () -> Void) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress — nothing was sent", level: .warning)
             onFinished()
             return
@@ -5058,7 +5058,7 @@ final class AutomationViewModel {
     /// - Parameter onFinished: called once the payment has landed, so the
     ///   screen that asked can re-read the proof.
     func provePaymentCompletes(with card: TestCard, onFinished: @escaping () -> Void) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress — nothing was sent", level: .warning)
             onFinished()
             return
@@ -6219,7 +6219,7 @@ final class AutomationViewModel {
     /// decline never writes the card off: the bank accepted it at zero
     /// dollars, so the card stays in Verify for the $20 payment.
     func verifyByAlternativeRegister(on card: TestCard) {
-        guard !isRunning else {
+        guard !isBusyRunning else {
             log("A run is already in progress — \(card.brand.rawValue) \(CardDigits.grouped(card.number)) waits for it to end", level: .warning)
             return
         }

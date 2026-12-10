@@ -153,7 +153,7 @@ struct CardDetailRunTab: View {
                 }
             }
             .disabled(card.status == .testing)
-            .listRowBackground(card.status == .testing ? Color.teal.opacity(0.3) : Color.teal)
+            .listRowBackground(card.status == .testing ? ConsoleTheme.process.opacity(0.3) : ConsoleTheme.process)
             .foregroundStyle(.white)
             .sensoryFeedback(.impact(weight: .medium), trigger: card.status)
 
@@ -372,8 +372,8 @@ struct CardDetailRunTab: View {
                             .font(.subheadline.weight(.bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(Color.teal.opacity(0.16), in: .rect(cornerRadius: 10))
-                            .foregroundStyle(.teal)
+                            .background(ConsoleTheme.process.opacity(0.16), in: .rect(cornerRadius: 10))
+                            .foregroundStyle(ConsoleTheme.process)
                     }
                     .buttonStyle(PressableButtonStyle())
                     .disabled(vm.isRunning)

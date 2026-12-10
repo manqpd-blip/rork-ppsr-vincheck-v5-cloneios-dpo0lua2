@@ -547,7 +547,7 @@ struct WorkingCardsView: View {
                 ZStack {
                     CardPrestigeRowBackground(prestige: card.prestige, cardID: card.id)
                     if vm.oneTapList.flashedLineID == card.id {
-                        Color.teal.opacity(0.18)
+                        ConsoleTheme.process.opacity(0.18)
                     }
                 }
             )
@@ -592,8 +592,8 @@ struct WorkingCardsView: View {
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
-                    .background(Color.teal.opacity(0.15))
-                    .foregroundStyle(.teal)
+                    .background(ConsoleTheme.process.opacity(0.15))
+                    .foregroundStyle(ConsoleTheme.process)
                     .clipShape(.rect(cornerRadius: 12))
             }
             .buttonStyle(PressableButtonStyle())

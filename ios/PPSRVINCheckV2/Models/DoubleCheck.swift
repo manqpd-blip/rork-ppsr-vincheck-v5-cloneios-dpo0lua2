@@ -69,6 +69,13 @@ nonisolated struct FailSettlement: Sendable, Equatable {
 
     /// One sentence for the card page.
     var explanation: String {
+        // `contradicted` often carries the DeathCertaintyPolicy snap summary
+        // (e.g. "3/4 failed (PPSR, BoatFacts, Tokenise)") for certain-dead seals.
+        if contradicted.contains("/\(DeathCertaintyPolicy.systemsCount) failed") {
+            var text = "This card is certain-dead — \(contradicted)"
+            if !reason.isEmpty, reason != contradicted { text += ". \(reason)" }
+            return text + ". It will not be sent for another second opinion and is blocked from future imports."
+        }
         var text = "This card failed a report check, the payment service disagreed, and a second report failed it again"
         if !reason.isEmpty { text += " (\(reason))" }
         return text + ". It will not be sent for another second opinion."

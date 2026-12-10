@@ -22,7 +22,7 @@ struct CardTestSwipeButton: View {
                 systemImage: swipeSymbol
             )
         }
-        .tint(.teal)
+        .tint(ConsoleTheme.process)
     }
 
     private var swipeTitle: String {

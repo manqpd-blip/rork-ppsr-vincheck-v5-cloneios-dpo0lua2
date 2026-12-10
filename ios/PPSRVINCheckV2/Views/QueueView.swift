@@ -69,7 +69,7 @@ struct QueueView: View {
         } header: {
             Text("What is coming next")
         } footer: {
-            Text("The shape of the work before a single search is spent. This wave is teal, the waiting list is grey.")
+            Text("The shape of the work before a single search is spent. This wave uses the process accent; the waiting list is grey.")
         }
     }
 

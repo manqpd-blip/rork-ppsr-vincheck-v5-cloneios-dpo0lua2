@@ -45,7 +45,7 @@ struct NeedsPayWayVerifyView: View {
                                         } label: {
                                             Label(alternativeRegisterLabel(for: card), systemImage: "checkmark.shield")
                                         }
-                                        .tint(.teal)
+                                        .tint(ConsoleTheme.process)
                                     }
                                 }
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {

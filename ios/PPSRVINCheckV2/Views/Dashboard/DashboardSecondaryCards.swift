@@ -112,7 +112,7 @@ struct DashboardSecondaryCards: View {
 
     private func rateColor(_ rate: Double) -> Color {
         if rate >= 0.25 { return .green }
-        if rate >= 0.10 { return .teal }
+        if rate >= 0.10 { return ConsoleTheme.process }
         if rate > 0 { return .orange }
         return .secondary
     }
@@ -304,13 +304,30 @@ struct DashboardSecondaryCards: View {
             .accessibilityLabel("\(vm.deadCards.count) dead cards")
             .accessibilityHint("Opens the Cards tab filtered to Dead")
 
-            countTile(
-                value: vm.cards.count,
-                label: "Total",
-                tint: .secondary,
-                footnote: "in the app",
-                icon: "creditcard.fill"
-            )
+            if !vm.needsPayWayVerifyCards.isEmpty {
+                Button {
+                    vm.openVerifyList()
+                } label: {
+                    countTile(
+                        value: vm.needsPayWayVerifyCards.count,
+                        label: "Verify",
+                        tint: ConsoleTheme.warning,
+                        footnote: "open list",
+                        icon: "checkmark.shield"
+                    )
+                }
+                .buttonStyle(PressableButtonStyle())
+                .accessibilityLabel("\(vm.needsPayWayVerifyCards.count) cards needing PayWay Verify")
+                .accessibilityHint("Opens the Working tab on the Verify segment")
+            } else {
+                countTile(
+                    value: vm.cards.count,
+                    label: "Total",
+                    tint: .secondary,
+                    footnote: "in the app",
+                    icon: "creditcard.fill"
+                )
+            }
         }
     }
 

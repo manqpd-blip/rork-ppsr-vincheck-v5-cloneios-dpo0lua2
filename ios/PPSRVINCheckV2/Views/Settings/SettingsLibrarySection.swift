@@ -77,8 +77,8 @@ struct SettingsLibrarySection: View {
                         Text("Remove Verified Fails")
                             .font(.body)
                         Text(vm.doubleCheckFailedWithTokenise
-                             ? "Moves certified dead cards to Removed once both registers and the bank agree"
-                             : "Moves a dead card to Removed once its result screenshot confirms the fail")
+                             ? "Moves certain-dead cards to Removed once ≥3 of PPSR, PayWay, BoatFacts, and Tokenise have failed them"
+                             : "Moves a certain-dead card to Removed once a fail screenshot confirms it (≥3 of 4 systems)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

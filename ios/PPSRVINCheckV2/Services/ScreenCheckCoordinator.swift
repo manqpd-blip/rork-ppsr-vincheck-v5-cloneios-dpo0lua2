@@ -352,18 +352,36 @@ final class ScreenCheckCoordinator {
                 cardLabel: label
             )
         } else if confirmedDead {
-            removeConfirmedDead(card)
-            ScreenCheckLog.info("\(label) — the bank refused it too, so the fail is confirmed")
-            activity.settle(
-                stage: .failed,
-                detail: "\(label) was declined, and the bank refused it too",
-                cardLabel: label
-            )
+            let snap = DeathCertaintyPolicy.snapshot(for: card)
+            card.sealAsCertainDeadIfReady(note: snap.summary)
+            persist(card)
+            if card.isCertainDead {
+                removeCertainDeadIfEnabled(card)
+                ScreenCheckLog.info("\(label) — \(snap.summary); sealed certain-dead")
+                activity.settle(
+                    stage: .failed,
+                    detail: "\(label) declined — \(snap.summary)",
+                    cardLabel: label
+                )
+            } else {
+                ScreenCheckLog.info(
+                    "\(label) — bank refused too, but \(snap.summary) is short of "
+                        + "\(DeathCertaintyPolicy.requiredFailVotes)/\(DeathCertaintyPolicy.systemsCount); kept in library"
+                )
+                activity.settle(
+                    stage: .failed,
+                    detail: "\(label) declined by PPSR and Tokenise — \(snap.summary); needs more fail votes before removal",
+                    cardLabel: label
+                )
+            }
         }
     }
 
-    /// Moves a card the bank refused as well into the Removed list.
-    private func removeConfirmedDead(_ card: TestCard) {
+    /// Moves a certain-dead card to Removed when Remove Verified Fails is on.
+    private func removeCertainDeadIfEnabled(_ card: TestCard) {
+        guard card.isCertainDead else { return }
+        let settings = PersistenceService.shared.loadSettings()
+        guard settings?.autoPurgeVerifiedDead ?? true else { return }
         var cards = PersistenceService.shared.loadCards()
         guard let index = cards.firstIndex(where: { CardDigits.sameNumber($0.number, card.number) }) else {
             return
